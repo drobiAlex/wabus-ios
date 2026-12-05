@@ -23,7 +23,7 @@ final class MapViewModel {
     var selectedLines: Set<String> = [] { didSet { recomputeFiltered() } }
     var headings: [String: Double] = [:]
     let favouritesStore = FavouritesStore()
-    var selectedDetent: PresentationDetent = .height(90)
+    var selectedDetent: PresentationDetent = .height(SheetLayout.collapsedHeight)
     var searchText: String = ""
 
     // MARK: - Cached
@@ -33,6 +33,8 @@ final class MapViewModel {
     private(set) var tramCount: Int = 0
     private(set) var availableLines: [(line: String, type: VehicleType)] = []
     private(set) var lineColors: [String: Color] = [:]
+    /// Text colour to draw on top of `lineColors` (from GTFS `route_text_color`).
+    private(set) var lineTextColors: [String: Color] = [:]
 
     // MARK: - Route & Stops
 
@@ -67,11 +69,9 @@ final class MapViewModel {
     private var wsMessageTask: Task<Void, Never>?
     private var wsStateTask: Task<Void, Never>?
     private var favouriteRefreshTask: Task<Void, Never>?
-    private var pruneTask: Task<Void, Never>?
     private var gtfsSyncTask: Task<Void, Never>?
     private var lastWSMessageAt: Date?
     private var returnVehicleKey: String?
-    private static let staleVehicleAge: TimeInterval = 5 * 60
     private static let foregroundStaleAge: TimeInterval = 30
     private var _lineTypeKeys: Set<String> = []
     private var routeShapesCache: [String: (shapes: [RouteShape], fetchedAt: Date)] = [:]
@@ -100,7 +100,6 @@ final class MapViewModel {
         Task { await wsService.connect() }
 
         startFavouriteRefresh()
-        startStalePruning()
         runGTFSSync()
     }
 
@@ -167,7 +166,7 @@ final class MapViewModel {
         selectedVehicle = nil
         selectedVehicleShapes = nil
         selectedStop = nil
-        selectedDetent = .height(90)
+        selectedDetent = .height(SheetLayout.collapsedHeight)
         rebuildRouteOverlays()
         recomputeFiltered()
     }
@@ -189,7 +188,7 @@ final class MapViewModel {
     func deselectStop() {
         returnVehicleKey = nil
         selectedStop = nil
-        selectedDetent = .height(90)
+        selectedDetent = .height(SheetLayout.collapsedHeight)
     }
 
     /// True when the current stop was opened from a selected vehicle's route and that vehicle can be restored.
@@ -538,36 +537,19 @@ final class MapViewModel {
         let newLines = availableLines.map(\.line)
         Task {
             var colors: [String: Color] = [:]
+            var textColors: [String: Color] = [:]
             for lineName in newLines {
                 if let route = await GTFSSyncManager.shared.getRoute(byLine: lineName) {
                     colors[lineName] = route.displayColor
+                    textColors[lineName] = route.displayTextColor
                 }
             }
             self.lineColors = colors
+            self.lineTextColors = textColors
         }
     }
 
     // MARK: - Pruning
-
-    private func startStalePruning() {
-        pruneTask?.cancel()
-        pruneTask = Task {
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(30))
-                guard !Task.isCancelled else { return }
-                pruneStaleVehicles()
-            }
-        }
-    }
-
-    /// Drops vehicles not updated for more than five minutes (never the selected vehicle).
-    private func pruneStaleVehicles() {
-        let cutoff = Date().addingTimeInterval(-Self.staleVehicleAge)
-        let selectedKey = selectedVehicle?.key
-        removeVehicles { vehicle in
-            vehicle.key != selectedKey && vehicle.updatedAt < cutoff
-        }
-    }
 
     /// Drops vehicles in tiles that are no longer subscribed, except selected/favourite lines and the selected vehicle.
     private func pruneVehiclesOutside(tiles: Set<String>) {

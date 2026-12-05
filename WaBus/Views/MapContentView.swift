@@ -3,9 +3,12 @@ import SwiftUI
 
 struct MapContentView: View {
     @Bindable var viewModel: MapViewModel
+    let mapScope: Namespace.ID
 
     var body: some View {
-        Map(position: $viewModel.cameraPosition) {
+        Map(position: $viewModel.cameraPosition, scope: mapScope) {
+            UserAnnotation()
+
             // White outline under route lines
             ForEach(viewModel.activeRoutePolylines) { polyline in
                 MapPolyline(coordinates: polyline.coordinates)
@@ -54,6 +57,7 @@ struct MapContentView: View {
             }
         }
         .mapStyle(.standard(elevation: .realistic))
+        .mapControls {}
         .onMapCameraChange(frequency: .onEnd) { context in
             viewModel.onMapRegionChanged(context.region)
         }
