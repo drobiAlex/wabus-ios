@@ -3,11 +3,21 @@ import SwiftUI
 enum RouteType: Int, Codable, Sendable {
     case tram = 0
     case bus = 3
+    /// Any other GTFS route_type (1 metro, 2 rail, 4-7 ferry/cable/gondola/funicular, ...).
+    case other = -1
+
+    /// Unknown raw values map to `.other` instead of throwing.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(Int.self)
+        self = RouteType(rawValue: raw) ?? .other
+    }
 
     var displayName: String {
         switch self {
         case .tram: "Tram"
         case .bus: "Bus"
+        case .other: "Other"
         }
     }
 
@@ -15,13 +25,15 @@ enum RouteType: Int, Codable, Sendable {
         switch self {
         case .tram: "tram.fill"
         case .bus: "bus.fill"
+        case .other: "train.side.front.car"
         }
     }
 
     var color: Color {
         switch self {
-        case .bus: Color(red: 0.20, green: 0.48, blue: 1.0)
-        case .tram: Color(red: 1.0, green: 0.27, blue: 0.35)
+        case .bus: VehicleType.bus.color
+        case .tram: VehicleType.tram.color
+        case .other: Color(red: 0.55, green: 0.55, blue: 0.60)
         }
     }
 }

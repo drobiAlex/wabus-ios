@@ -10,6 +10,7 @@ struct ClusterAnnotationView: View {
                 .frame(width: 40, height: 40)
             Text(cluster.count > 99 ? "99+" : "\(cluster.count)")
                 .font(DS.smallBold)
+                .monospacedDigit()
                 .foregroundStyle(.white)
                 .minimumScaleFactor(0.6)
         }
