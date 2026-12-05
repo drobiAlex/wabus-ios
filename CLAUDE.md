@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Open `WaBus.xcodeproj` in Xcode. No SPM dependencies or CocoaPods.
 - iOS deployment target: 26.2, Swift 5
 - Build: `xcodebuild -project WaBus.xcodeproj -scheme WaBus -sdk iphonesimulator build`
-- Debug base URL points to `https://wabus-api.lokki.space`, release uses localhost (see `Config/AppConfig.swift`)
+- Base URL is `https://api.wabus.online` for both debug and release (see `Config/AppConfig.swift`); commented-out local alternatives are kept there for development
 
 ## Architecture
 
