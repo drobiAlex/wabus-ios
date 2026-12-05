@@ -2,19 +2,24 @@ import SwiftUI
 
 struct ConnectionStatusView: View {
     let state: ConnectionState
-    @State private var pulsing = false
+    @State private var dimmed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isPulsing: Bool {
+        state == .connecting && !reduceMotion
+    }
 
     var body: some View {
         HStack(spacing: 6) {
             Circle()
                 .fill(dotColor)
                 .frame(width: state == .connected ? 12 : 8, height: state == .connected ? 12 : 8)
-                .opacity(state == .connecting ? (pulsing ? 0.3 : 1.0) : 1.0)
+                .opacity(isPulsing && dimmed ? 0.3 : 1.0)
                 .animation(
-                    state == .connecting
+                    isPulsing
                         ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true)
                         : .default,
-                    value: pulsing
+                    value: dimmed
                 )
 
             if state == .connected {
@@ -43,7 +48,9 @@ struct ConnectionStatusView: View {
         .clipShape(Capsule())
         .animation(DS.springHeavy, value: state)
         .frame(minWidth: DS.Size.minTapTarget, minHeight: DS.Size.minTapTarget)
-        .onAppear { pulsing = true }
+        .onAppear { dimmed = isPulsing }
+        .onChange(of: state) { _, _ in dimmed = isPulsing }
+        .onChange(of: reduceMotion) { _, _ in dimmed = isPulsing }
         .accessibilityLabel("Connection status")
         .accessibilityValue(accessibilityStateValue)
     }

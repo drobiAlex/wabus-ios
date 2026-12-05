@@ -10,6 +10,8 @@ enum DS {
         static let md: CGFloat = 16
         static let lg: CGFloat = 24
         static let xl: CGFloat = 32
+        /// Horizontal screen gutter used by bottom sheet content.
+        static let gutter: CGFloat = 20
     }
 
     // MARK: - Typography
@@ -26,8 +28,11 @@ enum DS {
     // MARK: - Corner Radius
 
     enum Radius {
+        /// Badges.
         static let sm: CGFloat = 8
-        static let md: CGFloat = 16
+        /// Fields, cards, chips.
+        static let md: CGFloat = 12
+        static let lg: CGFloat = 16
     }
 
     // MARK: - Animation (respects Reduce Motion)

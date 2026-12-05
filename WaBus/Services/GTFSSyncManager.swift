@@ -34,8 +34,10 @@ actor GTFSSyncManager {
     /// Call on app launch to ensure data is fresh.
     /// Loads from disk first, then syncs with server if needed.
     func syncIfNeeded() async {
-        // Load cached data from disk first
-        await loadFromDisk()
+        // Load cached data from disk first (only once; later calls reuse memory)
+        if !isLoaded {
+            await loadFromDisk()
+        }
 
         // Check if we need to sync
         let lastSync = UserDefaults.standard.object(forKey: lastSyncKey) as? Date
@@ -240,8 +242,8 @@ actor GTFSSyncManager {
         var request = URLRequest(url: AppConfig.baseURL.appendingPathComponent("/v1/sync"))
         request.setValue("br, gzip", forHTTPHeaderField: "Accept-Encoding")
 
-        // Add ETag for conditional request
-        if let etag = UserDefaults.standard.string(forKey: etagKey) {
+        // Add ETag for conditional request (only if we actually hold the data it refers to)
+        if isLoaded, let etag = UserDefaults.standard.string(forKey: etagKey) {
             request.setValue(etag, forHTTPHeaderField: "If-None-Match")
         }
 
@@ -267,25 +269,25 @@ actor GTFSSyncManager {
             throw SyncError.httpError(httpResponse.statusCode)
         }
 
-        // Save new ETag
-        if let etag = httpResponse.value(forHTTPHeaderField: "ETag") {
-            UserDefaults.standard.set(etag, forKey: etagKey)
-        }
-
         // Parse response
         let syncData = try AppConfig.jsonDecoder.decode(SyncResponse.self, from: data)
 
         // Update in-memory cache
-        routes = Dictionary(uniqueKeysWithValues: syncData.routes.map { ($0.id, $0) })
-        routesByLine = Dictionary(uniqueKeysWithValues: syncData.routes.map { ($0.shortName, $0) })
-        stops = Dictionary(uniqueKeysWithValues: syncData.stops.map { ($0.id, $0) })
-        calendars = Dictionary(uniqueKeysWithValues: syncData.calendars.map { ($0.serviceId, $0) })
+        routes = Dictionary(syncData.routes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        routesByLine = Dictionary(syncData.routes.map { ($0.shortName, $0) }, uniquingKeysWith: { first, _ in first })
+        stops = Dictionary(syncData.stops.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        calendars = Dictionary(syncData.calendars.map { ($0.serviceId, $0) }, uniquingKeysWith: { first, _ in first })
         calendarDates = Dictionary(grouping: syncData.calendarDates) { $0.serviceId }
 
         isLoaded = true
 
         // Persist to disk
         try saveToDisk(syncData)
+
+        // Save new ETag only after the payload decoded and was cached
+        if let etag = httpResponse.value(forHTTPHeaderField: "ETag") {
+            UserDefaults.standard.set(etag, forKey: etagKey)
+        }
 
         // Update metadata
         UserDefaults.standard.set(syncData.version, forKey: syncVersionKey)
@@ -327,20 +329,29 @@ actor GTFSSyncManager {
                 loadedStops = try decoder.decode([Stop].self, from: data)
             }
 
+            // Calendars are optional: a broken cache file must not discard routes/stops.
             if let data = try? Data(contentsOf: cacheDir.appendingPathComponent("calendars.json")) {
-                loadedCalendars = try decoder.decode([GTFSCalendar].self, from: data)
+                do {
+                    loadedCalendars = try decoder.decode([GTFSCalendar].self, from: data)
+                } catch {
+                    logger.warning("Ignoring unreadable calendars cache: \(error.localizedDescription)")
+                }
             }
 
             if let data = try? Data(contentsOf: cacheDir.appendingPathComponent("calendar_dates.json")) {
-                loadedCalendarDates = try decoder.decode([CalendarDate].self, from: data)
+                do {
+                    loadedCalendarDates = try decoder.decode([CalendarDate].self, from: data)
+                } catch {
+                    logger.warning("Ignoring unreadable calendar_dates cache: \(error.localizedDescription)")
+                }
             }
 
             // Only mark as loaded if we have essential data
             if !loadedRoutes.isEmpty && !loadedStops.isEmpty {
-                routes = Dictionary(uniqueKeysWithValues: loadedRoutes.map { ($0.id, $0) })
-                routesByLine = Dictionary(uniqueKeysWithValues: loadedRoutes.map { ($0.shortName, $0) })
-                stops = Dictionary(uniqueKeysWithValues: loadedStops.map { ($0.id, $0) })
-                calendars = Dictionary(uniqueKeysWithValues: loadedCalendars.map { ($0.serviceId, $0) })
+                routes = Dictionary(loadedRoutes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                routesByLine = Dictionary(loadedRoutes.map { ($0.shortName, $0) }, uniquingKeysWith: { first, _ in first })
+                stops = Dictionary(loadedStops.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                calendars = Dictionary(loadedCalendars.map { ($0.serviceId, $0) }, uniquingKeysWith: { first, _ in first })
                 calendarDates = Dictionary(grouping: loadedCalendarDates) { $0.serviceId }
 
                 isLoaded = true

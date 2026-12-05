@@ -68,10 +68,12 @@ private struct DefaultSheetContent: View {
                         Image(systemName: "plus.circle.fill")
                             .font(.title2)
                             .foregroundStyle(.gray, Color(.tertiarySystemFill))
+                            .frame(width: DS.Size.minTapTarget, height: DS.Size.minTapTarget)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Browse all lines")
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, DS.Spacing.gutter)
                 .padding(.top, DS.Spacing.xl)
                 .padding(.bottom, DS.Spacing.md)
 
@@ -82,50 +84,39 @@ private struct DefaultSheetContent: View {
                         .foregroundStyle(.secondary)
                     TextField("Search lines", text: $searchText)
                         .font(.body)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                    if !searchText.isEmpty {
+                        Button {
+                            searchText = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                                .frame(width: DS.Size.minTapTarget, height: DS.Size.minTapTarget)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear search")
+                    }
                 }
                 .padding(.horizontal, DS.Spacing.md)
-                .padding(.vertical, 12)
+                .frame(minHeight: DS.Size.minTapTarget)
                 .background(
-                    RoundedRectangle(cornerRadius: 12)
+                    RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                         .fill(Color(.tertiarySystemFill))
                 )
-                .padding(.horizontal, 20)
+                .padding(.horizontal, DS.Spacing.gutter)
                 .padding(.bottom, DS.Spacing.lg)
 
-                // Type filter pills
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        lineFilterPill(
-                            label: "All",
-                            count: viewModel.availableLines.count,
-                            color: .blue,
-                            isSelected: selectedType == nil
-                        ) {
-                            selectedType = nil
-                        }
-
-                        lineFilterPill(
-                            label: "Buses",
-                            count: busLineCount,
-                            color: VehicleType.bus.color,
-                            isSelected: selectedType == .bus,
-                            icon: "bus.fill"
-                        ) {
-                            selectedType = selectedType == .bus ? nil : .bus
-                        }
-
-                        lineFilterPill(
-                            label: "Trams",
-                            count: tramLineCount,
-                            color: VehicleType.tram.color,
-                            isSelected: selectedType == .tram,
-                            icon: "tram.fill"
-                        ) {
-                            selectedType = selectedType == .tram ? nil : .tram
-                        }
-                    }
-                    .padding(.horizontal, 20)
+                // Line list filter (filters the list below, not the map)
+                Picker("Filter lines by type", selection: $selectedType) {
+                    Text("All \(viewModel.availableLines.count)").tag(VehicleType?.none)
+                    Text("Buses \(busLineCount)").tag(VehicleType?.some(.bus))
+                    Text("Trams \(tramLineCount)").tag(VehicleType?.some(.tram))
                 }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, DS.Spacing.gutter)
                 .padding(.bottom, DS.Spacing.lg)
 
                 // Line list
@@ -144,6 +135,18 @@ private struct DefaultSheetContent: View {
                         description: Text("Waiting for vehicle data...")
                     )
                     .padding(.top, 60)
+                } else if filteredLines.isEmpty {
+                    if searchText.isEmpty {
+                        ContentUnavailableView(
+                            "No Lines",
+                            systemImage: "bus",
+                            description: Text("No lines match this filter.")
+                        )
+                        .padding(.top, 60)
+                    } else {
+                        ContentUnavailableView.search(text: searchText)
+                            .padding(.top, 60)
+                    }
                 }
             }
         }
@@ -182,13 +185,13 @@ private struct DefaultSheetContent: View {
                 }
 
                 if viewModel.favouritesStore.lines.isEmpty {
-                    Text("Tap + to add lines")
+                    Text("Star a line to pin it here")
                         .font(.subheadline)
                         .foregroundStyle(.tertiary)
                         .padding(.leading, DS.Spacing.xs)
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, DS.Spacing.gutter)
         }
     }
 
@@ -205,6 +208,7 @@ private struct DefaultSheetContent: View {
                     .font(.subheadline.weight(.semibold))
                 Text("\(count)")
                     .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
@@ -224,8 +228,9 @@ private struct DefaultSheetContent: View {
         }
         .frame(minHeight: DS.Size.minTapTarget)
         .sensoryFeedback(.selection, trigger: isActive)
-        .accessibilityLabel("\(count) \(type.label.lowercased())s")
-        .accessibilityValue(isActive ? "active" : "inactive")
+        .accessibilityLabel("\(type.label)s on map, \(count)")
+        .accessibilityValue(isActive ? "shown" : "hidden")
+        .accessibilityHint("Shows or hides these vehicles on the map")
     }
 
     // MARK: - Favourite Pill
@@ -271,35 +276,6 @@ private struct DefaultSheetContent: View {
         .accessibilityValue(isSelected ? "selected" : "not selected")
     }
 
-    // MARK: - Line Filter Pill
-
-    private func lineFilterPill(label: String, count: Int, color: Color, isSelected: Bool, icon: String? = nil, action: @escaping () -> Void) -> some View {
-        Button {
-            withAnimation(DS.spring) {
-                action()
-            }
-        } label: {
-            HStack(spacing: 6) {
-                if let icon {
-                    Image(systemName: icon)
-                        .font(.subheadline.weight(.semibold))
-                }
-                Text("\(label) (\(count))")
-                    .font(.subheadline.weight(.semibold))
-            }
-            .foregroundStyle(isSelected ? .white : color)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(
-                isSelected ? color : color.opacity(0.12),
-                in: RoundedRectangle(cornerRadius: 10)
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityValue(isSelected ? "selected" : "not selected")
-    }
-
     // MARK: - Line Section
 
     private func lineSection(title: String, lines: [String], type: VehicleType) -> some View {
@@ -312,9 +288,10 @@ private struct DefaultSheetContent: View {
                 Spacer()
                 Text("\(lines.count)")
                     .font(.footnote)
+                    .monospacedDigit()
                     .foregroundStyle(.tertiary)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, DS.Spacing.gutter)
 
             LazyVStack(spacing: 0) {
                 ForEach(lines, id: \.self) { line in
@@ -338,9 +315,9 @@ private struct DefaultSheetContent: View {
         return HStack(spacing: 14) {
             Text(line)
                 .font(.headline)
-                .foregroundStyle(.white)
+                .foregroundStyle(viewModel.lineTextColors[line] ?? .white)
                 .frame(width: 48, height: 36)
-                .background(viewModel.lineColors[line] ?? type.color, in: RoundedRectangle(cornerRadius: 8))
+                .background(viewModel.lineColors[line] ?? type.color, in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
                 .minimumScaleFactor(0.6)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -370,13 +347,13 @@ private struct DefaultSheetContent: View {
             }
             .buttonStyle(.plain)
             .frame(minWidth: DS.Size.minTapTarget, minHeight: DS.Size.minTapTarget)
-            .accessibilityLabel(isFav ? "Remove \(line) from favourites" : "Add \(line) to favourites")
+            .accessibilityLabel(isFav ? "Remove from Favourites" : "Add to Favourites")
 
             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                 .font(.system(size: 24))
                 .foregroundStyle(isSelected ? type.color : Color(.systemGray3))
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, DS.Spacing.gutter)
         .frame(minHeight: 64)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -386,6 +363,7 @@ private struct DefaultSheetContent: View {
         }
         .accessibilityLabel("\(type.label) line \(line)")
         .accessibilityValue(isSelected ? "selected" : "not selected")
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -407,62 +385,11 @@ private struct VehicleSheetContent: View {
                 vehicleMiniBar
                     .padding(.top, DS.Spacing.lg)
 
-                // Title
-                HStack {
-                    Text("Line \(vehicle.line)")
-                        .font(.title2.bold())
-                    Spacer()
-                }
-                .padding(.horizontal, 20)
-
                 // Detail content
-                VStack(spacing: 10) {
-                    infoRow(title: "Vehicle", value: vehicle.vehicleNumber, icon: "number")
-                    infoRow(title: "Updated", value: vehicle.updatedAt.formatted(.relative(presentation: .named)), icon: "clock")
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    infoRow(title: "Updated", value: relativeUpdated(at: context.date), icon: "clock")
                 }
-                .padding(.horizontal, 20)
-
-                // Favourite button
-                Button {
-                    let fav = FavouriteLine(line: vehicle.line, type: vehicle.type)
-                    if isFavourite {
-                        viewModel.removeFavourite(fav)
-                    } else {
-                        viewModel.addFavourite(fav)
-                    }
-                    withAnimation(DS.spring) {
-                        starScale = 1.3
-                    }
-                    withAnimation(DS.spring.delay(0.15)) {
-                        starScale = 1.0
-                    }
-                } label: {
-                    HStack(spacing: DS.Spacing.sm) {
-                        Image(systemName: isFavourite ? "star.fill" : "star")
-                            .scaleEffect(starScale)
-                        Text(isFavourite ? "Favourited" : "Add to Favourites")
-                            .font(.body.weight(.semibold))
-                    }
-                    .foregroundStyle(isFavourite ? .white : .primary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background {
-                        if isFavourite {
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(vehicle.type.color)
-                        } else {
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Color(.quaternarySystemFill))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .strokeBorder(vehicle.type.color.opacity(0.4), lineWidth: 1.5)
-                                )
-                        }
-                    }
-                }
-                .sensoryFeedback(.selection, trigger: isFavourite)
-                .accessibilityLabel(isFavourite ? "Remove from favourites" : "Add to favourites")
-                .padding(.horizontal, 20)
+                .padding(.horizontal, DS.Spacing.gutter)
 
                 // Route stops
                 if !viewModel.activeRouteStops.isEmpty {
@@ -471,7 +398,7 @@ private struct VehicleSheetContent: View {
                             .font(.footnote.weight(.semibold))
                             .tracking(0.8)
                             .foregroundStyle(.secondary)
-                            .padding(.horizontal, 20)
+                            .padding(.horizontal, DS.Spacing.gutter)
 
                         LazyVStack(spacing: 0) {
                             ForEach(viewModel.activeRouteStops) { stop in
@@ -483,13 +410,16 @@ private struct VehicleSheetContent: View {
                                         .font(.body)
                                     Spacer()
                                 }
-                                .padding(.horizontal, 20)
+                                .padding(.horizontal, DS.Spacing.gutter)
                                 .padding(.vertical, 12)
                                 .contentShape(Rectangle())
                                 .onTapGesture {
                                     viewModel.selectedStop = stop
                                     viewModel.selectedDetent = .medium
                                 }
+                                .accessibilityElement(children: .combine)
+                                .accessibilityLabel("Stop \(stop.name)")
+                                .accessibilityAddTraits(.isButton)
                                 if stop.id != viewModel.activeRouteStops.last?.id {
                                     Divider()
                                         .padding(.leading, 20 + 10 + 12)
@@ -561,7 +491,7 @@ private struct VehicleSheetContent: View {
                     .frame(width: DS.Size.minTapTarget, height: DS.Size.minTapTarget)
             }
             .sensoryFeedback(.selection, trigger: isFavourite)
-            .accessibilityLabel(isFavourite ? "Remove from favourites" : "Add to favourites")
+            .accessibilityLabel(isFavourite ? "Remove from Favourites" : "Add to Favourites")
 
             // Close button
             Button {
@@ -574,9 +504,15 @@ private struct VehicleSheetContent: View {
                     .foregroundStyle(.gray, Color(.tertiarySystemFill))
                     .frame(width: DS.Size.minTapTarget, height: DS.Size.minTapTarget)
             }
-            .accessibilityLabel("Deselect vehicle")
+            .accessibilityLabel("Close")
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, DS.Spacing.gutter)
+    }
+
+    private func relativeUpdated(at now: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.dateTimeStyle = .named
+        return formatter.localizedString(for: vehicle.updatedAt, relativeTo: now)
     }
 
     // MARK: - Info Row
@@ -601,7 +537,7 @@ private struct VehicleSheetContent: View {
         }
         .padding(14)
         .background(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                 .fill(Color(.quaternarySystemFill))
         )
     }
@@ -616,11 +552,15 @@ private struct StopSheetContent: View {
     @State private var lines: [StopLine] = []
     @State private var allArrivals: [StopTime] = []
     @State private var isLoading = true
+    @State private var loadFailed = false
     @State private var selectedLine: String?
 
-    private var filteredArrivals: [StopTime] {
-        guard let selectedLine else { return allArrivals }
-        return allArrivals.filter { $0.line == selectedLine }
+    /// Arrivals that have not yet departed (more than ~1 minute past are dropped).
+    private func upcomingArrivals(at now: Date) -> [StopTime] {
+        allArrivals.filter { arrival in
+            guard let date = arrival.arrivalDate else { return true }
+            return date.timeIntervalSince(now) > -60
+        }
     }
 
     private var lineColors: [String: Color] {
@@ -632,6 +572,17 @@ private struct StopSheetContent: View {
             VStack(spacing: 0) {
                 // Stop header
                 HStack {
+                    if viewModel.canReturnToVehicle {
+                        Button {
+                            viewModel.returnToVehicle()
+                        } label: {
+                            Image(systemName: "chevron.backward")
+                                .font(.title3.weight(.semibold))
+                                .frame(width: DS.Size.minTapTarget, height: DS.Size.minTapTarget)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Back to vehicle")
+                    }
                     VStack(alignment: .leading, spacing: 3) {
                         Text(stop.name)
                             .font(.title2.bold())
@@ -650,14 +601,29 @@ private struct StopSheetContent: View {
                             .foregroundStyle(.gray, Color(.tertiarySystemFill))
                             .frame(width: DS.Size.minTapTarget, height: DS.Size.minTapTarget)
                     }
-                    .accessibilityLabel("Close schedule")
+                    .accessibilityLabel("Close")
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, DS.Spacing.gutter)
                 .padding(.top, DS.Spacing.lg)
 
                 if isLoading {
                     stopSkeletonContent
                         .padding(.top, DS.Spacing.lg)
+                } else if loadFailed {
+                    ContentUnavailableView {
+                        Label("Couldn't load arrivals", systemImage: "wifi.exclamationmark")
+                    } description: {
+                        Text("Check your connection and try again.")
+                    } actions: {
+                        Button("Try Again") {
+                            Task {
+                                isLoading = true
+                                loadFailed = false
+                                await loadData()
+                            }
+                        }
+                    }
+                    .padding(.top, 60)
                 } else {
                     // Line filter pills
                     if !lines.isEmpty {
@@ -674,12 +640,14 @@ private struct StopSheetContent: View {
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 8)
                                         .background(
-                                            selectedLine == nil ? Color.blue : Color.blue.opacity(0.12),
-                                            in: RoundedRectangle(cornerRadius: 10)
+                                            selectedLine == nil ? Color.accentColor : Color.accentColor.opacity(0.12),
+                                            in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                                         )
+                                        .frame(minHeight: DS.Size.minTapTarget)
+                                        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel("Show all lines")
+                                .accessibilityLabel("All lines")
                                 .accessibilityValue(selectedLine == nil ? "selected" : "not selected")
 
                                 ForEach(lines) { line in
@@ -691,76 +659,30 @@ private struct StopSheetContent: View {
                                     } label: {
                                         Text(line.line)
                                             .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(isSelected ? .white : line.displayColor)
+                                            .foregroundStyle(isSelected ? (viewModel.lineTextColors[line.line] ?? .white) : line.displayColor)
                                             .padding(.horizontal, 14)
                                             .padding(.vertical, 8)
                                             .background(
                                                 isSelected ? line.displayColor : line.displayColor.opacity(0.12),
-                                                in: RoundedRectangle(cornerRadius: 10)
+                                                in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                                             )
+                                            .frame(minHeight: DS.Size.minTapTarget)
+                                            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("Line \(line.line)")
                                     .accessibilityValue(isSelected ? "selected" : "not selected")
                                 }
                             }
-                            .padding(.horizontal, 20)
+                            .padding(.horizontal, DS.Spacing.gutter)
                         }
-                        .padding(.top, DS.Spacing.lg)
-                        .padding(.bottom, DS.Spacing.lg)
+                        .padding(.top, DS.Spacing.sm)
+                        .padding(.bottom, DS.Spacing.sm)
                     }
 
-                    // Arrivals
-                    if !filteredArrivals.isEmpty {
-                        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
-                            HStack {
-                                if let selectedLine {
-                                    Text("ARRIVALS FOR \(selectedLine)")
-                                        .font(.footnote.weight(.semibold))
-                                        .tracking(0.8)
-                                        .foregroundStyle(.secondary)
-                                    Spacer()
-                                    Button("Clear") {
-                                        withAnimation(DS.spring) {
-                                            self.selectedLine = nil
-                                        }
-                                    }
-                                    .font(.subheadline)
-                                } else {
-                                    Text("UPCOMING ARRIVALS")
-                                        .font(.footnote.weight(.semibold))
-                                        .tracking(0.8)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .padding(.horizontal, 20)
-
-                            LazyVStack(spacing: 0) {
-                                ForEach(filteredArrivals) { arrival in
-                                    arrivalRow(arrival)
-                                    if arrival.id != filteredArrivals.last?.id {
-                                        Divider()
-                                            .padding(.leading, 20 + 48 + 14)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if lines.isEmpty && allArrivals.isEmpty {
-                        ContentUnavailableView(
-                            "No Upcoming Arrivals",
-                            systemImage: "calendar.badge.exclamationmark",
-                            description: Text("No scheduled arrivals in the next 2 hours for this stop.")
-                        )
-                        .padding(.top, 60)
-                    } else if filteredArrivals.isEmpty && selectedLine != nil {
-                        ContentUnavailableView(
-                            "No Arrivals for Line \(selectedLine!)",
-                            systemImage: "bus",
-                            description: Text("No upcoming arrivals for this line. Try selecting a different line.")
-                        )
-                        .padding(.top, 60)
+                    // Arrivals (re-evaluated every 30s so countdowns tick)
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        arrivalsSection(now: context.date)
                     }
                 }
             }
@@ -768,33 +690,105 @@ private struct StopSheetContent: View {
         }
         .task(id: stop.id) {
             isLoading = true
+            loadFailed = false
+            lines = []
+            allArrivals = []
             selectedLine = nil
             await loadData()
+            // Refresh every 60s while the sheet is visible; the task is cancelled when the view goes away.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                if Task.isCancelled { break }
+                await loadData()
+            }
+        }
+    }
+
+    // MARK: - Arrivals Section
+
+    @ViewBuilder
+    private func arrivalsSection(now: Date) -> some View {
+        let upcoming = upcomingArrivals(at: now)
+        let shown = selectedLine == nil ? upcoming : upcoming.filter { $0.line == selectedLine }
+
+        if !shown.isEmpty {
+            VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+                HStack {
+                    if let selectedLine {
+                        Text("ARRIVALS FOR \(selectedLine)")
+                            .font(.footnote.weight(.semibold))
+                            .tracking(0.8)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Clear") {
+                            withAnimation(DS.spring) {
+                                self.selectedLine = nil
+                            }
+                        }
+                        .font(.subheadline)
+                        .frame(minHeight: DS.Size.minTapTarget)
+                        .contentShape(Rectangle())
+                    } else {
+                        Text("UPCOMING ARRIVALS")
+                            .font(.footnote.weight(.semibold))
+                            .tracking(0.8)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, DS.Spacing.gutter)
+
+                LazyVStack(spacing: 0) {
+                    ForEach(shown) { arrival in
+                        arrivalRow(arrival, now: now)
+                        if arrival.id != shown.last?.id {
+                            Divider()
+                                .padding(.leading, 20 + 48 + 14)
+                        }
+                    }
+                }
+            }
+        }
+
+        if upcoming.isEmpty {
+            ContentUnavailableView(
+                "No Upcoming Arrivals",
+                systemImage: "calendar.badge.exclamationmark",
+                description: Text("No scheduled arrivals in the next 2 hours for this stop.")
+            )
+            .padding(.top, 60)
+        } else if shown.isEmpty, let selectedLine {
+            ContentUnavailableView(
+                "No Arrivals for Line \(selectedLine)",
+                systemImage: "bus",
+                description: Text("No upcoming arrivals for this line. Try selecting a different line.")
+            )
+            .padding(.top, 60)
         }
     }
 
     // MARK: - Arrival Row
 
-    private func arrivalRow(_ arrival: StopTime) -> some View {
+    private func arrivalRow(_ arrival: StopTime, now: Date) -> some View {
         HStack(spacing: 14) {
             Text(arrival.line)
                 .font(.headline)
-                .foregroundStyle(.white)
+                .foregroundStyle(viewModel.lineTextColors[arrival.line] ?? .white)
                 .frame(width: 48, height: 36)
-                .background(lineColors[arrival.line] ?? .blue, in: RoundedRectangle(cornerRadius: 8))
+                .background(lineColors[arrival.line] ?? Color.accentColor, in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(arrival.headsign)
                     .font(.body)
                 Text(arrival.displayTime)
                     .font(.subheadline)
+                    .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
 
             Spacer()
 
             if let date = arrival.arrivalDate {
-                let totalMinutes = Int(date.timeIntervalSinceNow / 60)
+                let totalMinutes = Int(date.timeIntervalSince(now) / 60)
                 if totalMinutes <= 0 {
                     Text("Now")
                         .font(.body.weight(.semibold))
@@ -802,29 +796,33 @@ private struct StopSheetContent: View {
                 } else if totalMinutes <= 15 {
                     Text("\(totalMinutes) min")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(.blue)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.accentColor)
                 } else if totalMinutes < 60 {
                     Text("\(totalMinutes) min")
                         .font(.body.weight(.semibold))
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
                 } else {
                     let h = totalMinutes / 60
                     let m = totalMinutes % 60
                     Text("\(h)h \(m)m")
                         .font(.body.weight(.semibold))
+                        .monospacedDigit()
                         .foregroundStyle(.tertiary)
                 }
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, DS.Spacing.gutter)
         .padding(.vertical, 12)
+        .accessibilityElement(children: .combine)
         .accessibilityLabel("Line \(arrival.line) to \(arrival.headsign)")
-        .accessibilityValue(arrivalAccessibilityValue(arrival))
+        .accessibilityValue(arrivalAccessibilityValue(arrival, now: now))
     }
 
-    private func arrivalAccessibilityValue(_ arrival: StopTime) -> String {
+    private func arrivalAccessibilityValue(_ arrival: StopTime, now: Date) -> String {
         guard let date = arrival.arrivalDate else { return arrival.displayTime }
-        let totalMinutes = Int(date.timeIntervalSinceNow / 60)
+        let totalMinutes = Int(date.timeIntervalSince(now) / 60)
         if totalMinutes <= 0 { return "arriving now" }
         if totalMinutes < 60 { return "in \(totalMinutes) minutes" }
         let h = totalMinutes / 60
@@ -842,7 +840,7 @@ private struct StopSheetContent: View {
                 }
                 Spacer()
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, DS.Spacing.gutter)
 
             VStack(spacing: 14) {
                 ForEach(0..<6, id: \.self) { _ in
@@ -855,7 +853,7 @@ private struct StopSheetContent: View {
                         Spacer()
                         ShimmerBlock(width: 50, height: 20)
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, DS.Spacing.gutter)
                 }
             }
         }
@@ -863,28 +861,31 @@ private struct StopSheetContent: View {
 
     // MARK: - Data Loading
 
+    /// Loads lines and arrivals. A failed schedule request only shows the error state when there is nothing
+    /// to display; a failed lines request still lets arrivals show.
     private func loadData() async {
-        async let fetchedLines: [StopLine] = {
-            do { return try await ScheduleService.shared.getStopLines(stopId: stop.id) }
-            catch { return [] }
-        }()
-        async let fetchedSchedule: [StopTime] = {
-            do { return try await ScheduleService.shared.getUpcomingArrivals(stopId: stop.id, minutes: 120) }
-            catch { return [] }
-        }()
+        let stopId = stop.id
+        async let fetchedLines = try? await ScheduleService.shared.getStopLines(stopId: stopId)
+        async let fetchedSchedule = try? await ScheduleService.shared.getUpcomingArrivals(stopId: stopId, minutes: 120)
 
         let (linesResult, scheduleResult) = await (fetchedLines, fetchedSchedule)
+        if Task.isCancelled { return }
 
-        var seenLines = Set<String>()
-        let uniqueLines = linesResult.filter { seenLines.insert($0.line).inserted }
+        if let linesResult {
+            var seenLines = Set<String>()
+            lines = linesResult.filter { seenLines.insert($0.line).inserted }
+        }
 
-        var seenTrips = Set<String>()
-        let uniqueArrivals = scheduleResult
-            .filter { seenTrips.insert($0.tripId).inserted }
-            .prefix(30)
-
-        lines = uniqueLines
-        allArrivals = Array(uniqueArrivals)
+        if let scheduleResult {
+            var seenTrips = Set<String>()
+            let uniqueArrivals = scheduleResult
+                .filter { seenTrips.insert($0.tripId).inserted }
+                .prefix(30)
+            allArrivals = Array(uniqueArrivals)
+            loadFailed = false
+        } else if allArrivals.isEmpty {
+            loadFailed = true
+        }
         isLoading = false
     }
 }
@@ -895,7 +896,7 @@ private struct StopSheetContent: View {
     Color.clear
         .sheet(isPresented: .constant(true)) {
             BottomSheetContent(viewModel: MapViewModel())
-                .presentationDetents([.height(90), .medium, .large])
+                .presentationDetents([.height(SheetLayout.collapsedHeight), .medium, .large])
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 .interactiveDismissDisabled()
                 .presentationDragIndicator(.visible)
@@ -908,7 +909,7 @@ private struct StopSheetContent: View {
     Color.clear
         .sheet(isPresented: .constant(true)) {
             BottomSheetContent(viewModel: vm)
-                .presentationDetents([.height(90), .medium, .large], selection: .constant(.medium))
+                .presentationDetents([.height(SheetLayout.collapsedHeight), .medium, .large], selection: .constant(.medium))
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 .interactiveDismissDisabled()
                 .presentationDragIndicator(.visible)
@@ -921,7 +922,7 @@ private struct StopSheetContent: View {
     Color.clear
         .sheet(isPresented: .constant(true)) {
             BottomSheetContent(viewModel: vm)
-                .presentationDetents([.height(90), .medium, .large], selection: .constant(.large))
+                .presentationDetents([.height(SheetLayout.collapsedHeight), .medium, .large], selection: .constant(.large))
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 .interactiveDismissDisabled()
                 .presentationDragIndicator(.visible)

@@ -20,7 +20,7 @@ enum AppConfig {
 
     static let jsonDecoder: JSONDecoder = {
         let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        decoder.dateDecodingStrategy = .tolerantISO8601
         return decoder
     }()
 

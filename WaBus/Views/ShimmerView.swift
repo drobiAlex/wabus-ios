@@ -34,7 +34,7 @@ struct ShimmerBlock: View {
     var height: CGFloat = 14
 
     var body: some View {
-        RoundedRectangle(cornerRadius: DS.Spacing.xs)
+        RoundedRectangle(cornerRadius: DS.Spacing.xs, style: .continuous)
             .fill(Color(.systemGray5))
             .frame(width: width, height: height)
             .modifier(ShimmerModifier())
