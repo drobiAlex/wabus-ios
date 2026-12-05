@@ -242,8 +242,8 @@ actor GTFSSyncManager {
         var request = URLRequest(url: AppConfig.baseURL.appendingPathComponent("/v1/sync"))
         request.setValue("br, gzip", forHTTPHeaderField: "Accept-Encoding")
 
-        // Add ETag for conditional request
-        if let etag = UserDefaults.standard.string(forKey: etagKey) {
+        // Add ETag for conditional request (only if we actually hold the data it refers to)
+        if isLoaded, let etag = UserDefaults.standard.string(forKey: etagKey) {
             request.setValue(etag, forHTTPHeaderField: "If-None-Match")
         }
 
@@ -269,11 +269,6 @@ actor GTFSSyncManager {
             throw SyncError.httpError(httpResponse.statusCode)
         }
 
-        // Save new ETag
-        if let etag = httpResponse.value(forHTTPHeaderField: "ETag") {
-            UserDefaults.standard.set(etag, forKey: etagKey)
-        }
-
         // Parse response
         let syncData = try AppConfig.jsonDecoder.decode(SyncResponse.self, from: data)
 
@@ -288,6 +283,11 @@ actor GTFSSyncManager {
 
         // Persist to disk
         try saveToDisk(syncData)
+
+        // Save new ETag only after the payload decoded and was cached
+        if let etag = httpResponse.value(forHTTPHeaderField: "ETag") {
+            UserDefaults.standard.set(etag, forKey: etagKey)
+        }
 
         // Update metadata
         UserDefaults.standard.set(syncData.version, forKey: syncVersionKey)
@@ -329,12 +329,21 @@ actor GTFSSyncManager {
                 loadedStops = try decoder.decode([Stop].self, from: data)
             }
 
+            // Calendars are optional: a broken cache file must not discard routes/stops.
             if let data = try? Data(contentsOf: cacheDir.appendingPathComponent("calendars.json")) {
-                loadedCalendars = try decoder.decode([GTFSCalendar].self, from: data)
+                do {
+                    loadedCalendars = try decoder.decode([GTFSCalendar].self, from: data)
+                } catch {
+                    logger.warning("Ignoring unreadable calendars cache: \(error.localizedDescription)")
+                }
             }
 
             if let data = try? Data(contentsOf: cacheDir.appendingPathComponent("calendar_dates.json")) {
-                loadedCalendarDates = try decoder.decode([CalendarDate].self, from: data)
+                do {
+                    loadedCalendarDates = try decoder.decode([CalendarDate].self, from: data)
+                } catch {
+                    logger.warning("Ignoring unreadable calendar_dates cache: \(error.localizedDescription)")
+                }
             }
 
             // Only mark as loaded if we have essential data
