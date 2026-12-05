@@ -34,8 +34,10 @@ actor GTFSSyncManager {
     /// Call on app launch to ensure data is fresh.
     /// Loads from disk first, then syncs with server if needed.
     func syncIfNeeded() async {
-        // Load cached data from disk first
-        await loadFromDisk()
+        // Load cached data from disk first (only once; later calls reuse memory)
+        if !isLoaded {
+            await loadFromDisk()
+        }
 
         // Check if we need to sync
         let lastSync = UserDefaults.standard.object(forKey: lastSyncKey) as? Date
@@ -276,10 +278,10 @@ actor GTFSSyncManager {
         let syncData = try AppConfig.jsonDecoder.decode(SyncResponse.self, from: data)
 
         // Update in-memory cache
-        routes = Dictionary(uniqueKeysWithValues: syncData.routes.map { ($0.id, $0) })
-        routesByLine = Dictionary(uniqueKeysWithValues: syncData.routes.map { ($0.shortName, $0) })
-        stops = Dictionary(uniqueKeysWithValues: syncData.stops.map { ($0.id, $0) })
-        calendars = Dictionary(uniqueKeysWithValues: syncData.calendars.map { ($0.serviceId, $0) })
+        routes = Dictionary(syncData.routes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        routesByLine = Dictionary(syncData.routes.map { ($0.shortName, $0) }, uniquingKeysWith: { first, _ in first })
+        stops = Dictionary(syncData.stops.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        calendars = Dictionary(syncData.calendars.map { ($0.serviceId, $0) }, uniquingKeysWith: { first, _ in first })
         calendarDates = Dictionary(grouping: syncData.calendarDates) { $0.serviceId }
 
         isLoaded = true
@@ -337,10 +339,10 @@ actor GTFSSyncManager {
 
             // Only mark as loaded if we have essential data
             if !loadedRoutes.isEmpty && !loadedStops.isEmpty {
-                routes = Dictionary(uniqueKeysWithValues: loadedRoutes.map { ($0.id, $0) })
-                routesByLine = Dictionary(uniqueKeysWithValues: loadedRoutes.map { ($0.shortName, $0) })
-                stops = Dictionary(uniqueKeysWithValues: loadedStops.map { ($0.id, $0) })
-                calendars = Dictionary(uniqueKeysWithValues: loadedCalendars.map { ($0.serviceId, $0) })
+                routes = Dictionary(loadedRoutes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                routesByLine = Dictionary(loadedRoutes.map { ($0.shortName, $0) }, uniquingKeysWith: { first, _ in first })
+                stops = Dictionary(loadedStops.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                calendars = Dictionary(loadedCalendars.map { ($0.serviceId, $0) }, uniquingKeysWith: { first, _ in first })
                 calendarDates = Dictionary(grouping: loadedCalendarDates) { $0.serviceId }
 
                 isLoaded = true

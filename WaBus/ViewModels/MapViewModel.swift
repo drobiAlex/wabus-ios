@@ -19,7 +19,7 @@ final class MapViewModel {
     var selectedVehicle: Vehicle?
     var isLoadingRoute = false
     var selectedStop: Stop?
-    var connectionState: ConnectionState = .disconnected
+    var connectionState: ConnectionState = .connecting
     var selectedLines: Set<String> = [] { didSet { recomputeFiltered() } }
     var headings: [String: Double] = [:]
     let favouritesStore = FavouritesStore()
@@ -67,6 +67,12 @@ final class MapViewModel {
     private var wsMessageTask: Task<Void, Never>?
     private var wsStateTask: Task<Void, Never>?
     private var favouriteRefreshTask: Task<Void, Never>?
+    private var pruneTask: Task<Void, Never>?
+    private var gtfsSyncTask: Task<Void, Never>?
+    private var lastWSMessageAt: Date?
+    private var returnVehicleKey: String?
+    private static let staleVehicleAge: TimeInterval = 5 * 60
+    private static let foregroundStaleAge: TimeInterval = 30
     private var _lineTypeKeys: Set<String> = []
     private var routeShapesCache: [String: (shapes: [RouteShape], fetchedAt: Date)] = [:]
     private var routeStopsCache: [String: (stops: [Stop], fetchedAt: Date)] = [:]
@@ -94,6 +100,29 @@ final class MapViewModel {
         Task { await wsService.connect() }
 
         startFavouriteRefresh()
+        startStalePruning()
+        runGTFSSync()
+    }
+
+    /// Called when the app returns to the foreground after being in the background.
+    func appDidBecomeActive() {
+        let age = lastWSMessageAt.map { Date().timeIntervalSince($0) } ?? .infinity
+        if connectionState != .connected || age > Self.foregroundStaleAge {
+            logger.info("Foreground: connection state \(String(describing: self.connectionState), privacy: .public), last message \(Int(min(age, 99999)))s ago, forcing reconnect")
+            Task { await wsService.forceReconnect() }
+        }
+        runGTFSSync()
+    }
+
+    /// Non-blocking GTFS sync; syncIfNeeded() itself decides whether a download is required.
+    private func runGTFSSync() {
+        guard gtfsSyncTask == nil else { return }
+        gtfsSyncTask = Task {
+            await GTFSSyncManager.shared.syncIfNeeded()
+            gtfsSyncTask = nil
+            recomputeAvailableLines()
+            refreshLineColors()
+        }
     }
 
     // MARK: - Favourites
@@ -111,6 +140,7 @@ final class MapViewModel {
     // MARK: - Vehicle Selection
 
     func selectVehicle(_ vehicle: Vehicle) {
+        returnVehicleKey = nil
         let previousLine = selectedVehicle?.line
         selectedVehicle = vehicle
         selectedStop = nil
@@ -125,9 +155,11 @@ final class MapViewModel {
             }
             fetchVehicleRouteData(for: vehicle.line)
         }
+        recomputeFiltered()
     }
 
     func deselectVehicle() {
+        returnVehicleKey = nil
         if let line = selectedVehicle?.line, !selectedLines.contains(line) {
             routeFetchTasks[line]?.cancel()
             routeFetchTasks[line] = nil
@@ -137,9 +169,11 @@ final class MapViewModel {
         selectedStop = nil
         selectedDetent = .height(90)
         rebuildRouteOverlays()
+        recomputeFiltered()
     }
 
     func selectStop(_ stop: Stop) {
+        returnVehicleKey = selectedVehicle?.key
         selectedVehicle = nil
         selectedStop = stop
         selectedDetent = .medium
@@ -149,11 +183,27 @@ final class MapViewModel {
                 span: visibleRegion?.span ?? MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
             ))
         }
+        recomputeFiltered()
     }
 
     func deselectStop() {
+        returnVehicleKey = nil
         selectedStop = nil
         selectedDetent = .height(90)
+    }
+
+    /// True when the current stop was opened from a selected vehicle's route and that vehicle can be restored.
+    var canReturnToVehicle: Bool {
+        returnVehicleKey != nil
+    }
+
+    /// Re-selects the vehicle the user came from (if it still exists) and clears the stop.
+    func returnToVehicle() {
+        guard let key = returnVehicleKey else { return }
+        returnVehicleKey = nil
+        if let vehicle = vehicles[key] {
+            selectVehicle(vehicle)
+        }
     }
 
     // MARK: - Cluster Zoom
@@ -180,6 +230,8 @@ final class MapViewModel {
             guard !Task.isCancelled else { return }
             let tiles = TileCalculator.visibleTileIds(for: region)
             await wsService.updateSubscriptions(tileIds: tiles)
+            guard !Task.isCancelled else { return }
+            pruneVehiclesOutside(tiles: tiles)
         }
     }
 
@@ -478,8 +530,12 @@ final class MapViewModel {
             return lhs.line < rhs.line
         }
 
-        // Fetch per-line colors from GTFS route data
-        let newLines = result.map(\.line)
+        refreshLineColors()
+    }
+
+    /// Fetches per-line colors from GTFS route data for the current available lines.
+    private func refreshLineColors() {
+        let newLines = availableLines.map(\.line)
         Task {
             var colors: [String: Color] = [:]
             for lineName in newLines {
@@ -491,9 +547,57 @@ final class MapViewModel {
         }
     }
 
+    // MARK: - Pruning
+
+    private func startStalePruning() {
+        pruneTask?.cancel()
+        pruneTask = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                guard !Task.isCancelled else { return }
+                pruneStaleVehicles()
+            }
+        }
+    }
+
+    /// Drops vehicles not updated for more than five minutes (never the selected vehicle).
+    private func pruneStaleVehicles() {
+        let cutoff = Date().addingTimeInterval(-Self.staleVehicleAge)
+        let selectedKey = selectedVehicle?.key
+        removeVehicles { vehicle in
+            vehicle.key != selectedKey && vehicle.updatedAt < cutoff
+        }
+    }
+
+    /// Drops vehicles in tiles that are no longer subscribed, except selected/favourite lines and the selected vehicle.
+    private func pruneVehiclesOutside(tiles: Set<String>) {
+        let favLines = Set(favouritesStore.lines.map(\.line))
+        let selLines = selectedLines
+        let selectedKey = selectedVehicle?.key
+        removeVehicles { vehicle in
+            if tiles.contains(vehicle.tileId) { return false }
+            if vehicle.key == selectedKey { return false }
+            if favLines.contains(vehicle.line) || selLines.contains(vehicle.line) { return false }
+            return true
+        }
+    }
+
+    private func removeVehicles(where shouldRemove: (Vehicle) -> Bool) {
+        let keys = vehicles.values.filter { shouldRemove($0) }.map(\.key)
+        guard !keys.isEmpty else { return }
+        for key in keys {
+            vehicles.removeValue(forKey: key)
+            headings.removeValue(forKey: key)
+        }
+        logger.info("Pruned \(keys.count) vehicles")
+        recomputeFiltered()
+        recomputeAvailableLines()
+    }
+
     // MARK: - Message Handling
 
     private func handleMessage(_ message: WSInboundMessage) {
+        lastWSMessageAt = Date()
         switch message {
         case .snapshot(let snapshot):
             handleSnapshot(snapshot)
@@ -507,6 +611,14 @@ final class MapViewModel {
     private func handleSnapshot(_ snapshot: [Vehicle]) {
         var updatedVehicles = vehicles
         var updatedHeadings = headings
+
+        // Vehicles we knew in the snapshot's tiles but that are missing from it are gone.
+        let snapshotKeys = Set(snapshot.map(\.key))
+        let snapshotTiles = Set(snapshot.map(\.tileId))
+        for (key, known) in vehicles where snapshotTiles.contains(known.tileId) && !snapshotKeys.contains(key) {
+            updatedVehicles.removeValue(forKey: key)
+            updatedHeadings.removeValue(forKey: key)
+        }
 
         for vehicle in snapshot {
             if let old = updatedVehicles[vehicle.key] {

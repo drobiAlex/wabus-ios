@@ -9,6 +9,8 @@ import SwiftUI
 
 struct ContentView: View {
     @State private var viewModel = MapViewModel()
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var wasInBackground = false
 
     var body: some View {
         ZStack {
@@ -38,6 +40,14 @@ struct ContentView: View {
         }
         .task {
             viewModel.start()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .background {
+                wasInBackground = true
+            } else if newPhase == .active && wasInBackground {
+                wasInBackground = false
+                viewModel.appDidBecomeActive()
+            }
         }
     }
 }
