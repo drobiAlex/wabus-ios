@@ -20,12 +20,38 @@ private struct DefaultSheetContent: View {
     @Bindable var viewModel: MapViewModel
     @State private var searchText = ""
     @State private var selectedType: VehicleType?
+    @State private var stopResults: [Stop] = []
+
+    private static let maxRouteResults = 60
+    private static let maxStopResults = 30
+
+    private var trimmedQuery: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isSearching: Bool {
+        !trimmedQuery.isEmpty
+    }
+
+    /// City-wide line matches (from synced GTFS routes), honouring the bus/tram filter.
+    private var routeResults: [Route] {
+        let query = trimmedQuery
+        var prefixMatches: [Route] = []
+        var otherMatches: [Route] = []
+        for route in viewModel.allRoutes {
+            if let selectedType, route.type.vehicleType != selectedType { continue }
+            if route.shortName.lowercased().hasPrefix(query.lowercased()) {
+                prefixMatches.append(route)
+            } else if route.shortName.localizedCaseInsensitiveContains(query)
+                        || route.longName.localizedCaseInsensitiveContains(query) {
+                otherMatches.append(route)
+            }
+        }
+        return Array((prefixMatches + otherMatches).prefix(Self.maxRouteResults))
+    }
 
     private var filteredLines: [(line: String, type: VehicleType)] {
         var result = viewModel.availableLines
-        if !searchText.isEmpty {
-            result = result.filter { $0.line.localizedCaseInsensitiveContains(searchText) }
-        }
         if let selectedType {
             result = result.filter { $0.type == selectedType }
         }
@@ -82,7 +108,7 @@ private struct DefaultSheetContent: View {
                     Image(systemName: "magnifyingglass")
                         .font(.body)
                         .foregroundStyle(.secondary)
-                    TextField("Search lines", text: $searchText)
+                    TextField("Search lines and stops", text: $searchText)
                         .font(.body)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -119,37 +145,150 @@ private struct DefaultSheetContent: View {
                 .padding(.horizontal, DS.Spacing.gutter)
                 .padding(.bottom, DS.Spacing.lg)
 
-                // Line list
-                let grouped = groupedLines
-                if let buses = grouped[.bus], !buses.isEmpty {
-                    lineSection(title: "Buses", lines: buses, type: .bus)
-                }
-                if let trams = grouped[.tram], !trams.isEmpty {
-                    lineSection(title: "Trams", lines: trams, type: .tram)
-                }
-
-                if viewModel.availableLines.isEmpty {
-                    ContentUnavailableView(
-                        "No Lines Available",
-                        systemImage: "bus",
-                        description: Text("Waiting for vehicle data...")
-                    )
-                    .padding(.top, 60)
-                } else if filteredLines.isEmpty {
-                    if searchText.isEmpty {
-                        ContentUnavailableView(
-                            "No Lines",
-                            systemImage: "bus",
-                            description: Text("No lines match this filter.")
-                        )
-                        .padding(.top, 60)
-                    } else {
-                        ContentUnavailableView.search(text: searchText)
-                            .padding(.top, 60)
-                    }
+                if isSearching {
+                    searchResultsContent
+                } else {
+                    liveLinesContent
                 }
             }
         }
+        .task(id: searchText) {
+            await runStopSearch()
+        }
+    }
+
+    // MARK: - Live Lines (empty search)
+
+    @ViewBuilder
+    private var liveLinesContent: some View {
+        let grouped = groupedLines
+        if let buses = grouped[.bus], !buses.isEmpty {
+            lineSection(title: "Buses", lines: buses, type: .bus)
+        }
+        if let trams = grouped[.tram], !trams.isEmpty {
+            lineSection(title: "Trams", lines: trams, type: .tram)
+        }
+
+        if viewModel.availableLines.isEmpty {
+            ContentUnavailableView(
+                "No Lines Available",
+                systemImage: "bus",
+                description: Text("Waiting for vehicle data...")
+            )
+            .padding(.top, 60)
+        } else if filteredLines.isEmpty {
+            ContentUnavailableView(
+                "No Lines",
+                systemImage: "bus",
+                description: Text("No lines match this filter.")
+            )
+            .padding(.top, 60)
+        }
+    }
+
+    // MARK: - City-wide Search Results
+
+    @ViewBuilder
+    private var searchResultsContent: some View {
+        let routes = routeResults
+        if !routes.isEmpty {
+            VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+                searchSectionHeader(title: "Lines", count: routes.count)
+                LazyVStack(spacing: 0) {
+                    ForEach(routes) { route in
+                        RouteResultRow(viewModel: viewModel, route: route)
+                        if route.id != routes.last?.id {
+                            Divider()
+                                .padding(.leading, 20 + 48 + 14)
+                        }
+                    }
+                }
+            }
+            .padding(.bottom, DS.Spacing.lg)
+        }
+
+        if !stopResults.isEmpty {
+            VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+                searchSectionHeader(title: "Stops", count: stopResults.count)
+                LazyVStack(spacing: 0) {
+                    ForEach(stopResults) { stop in
+                        stopResultRow(stop)
+                        if stop.id != stopResults.last?.id {
+                            Divider()
+                                .padding(.leading, 20 + 28 + 14)
+                        }
+                    }
+                }
+            }
+            .padding(.bottom, DS.Spacing.lg)
+        }
+
+        if routes.isEmpty && stopResults.isEmpty {
+            ContentUnavailableView.search(text: searchText)
+                .padding(.top, 60)
+        }
+    }
+
+    private func searchSectionHeader(title: String, count: Int) -> some View {
+        HStack {
+            Text(title.uppercased())
+                .font(.footnote.weight(.semibold))
+                .tracking(0.8)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text("\(count)")
+                .font(.footnote)
+                .monospacedDigit()
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, DS.Spacing.gutter)
+    }
+
+    private func stopResultRow(_ stop: Stop) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: "mappin.circle.fill")
+                .font(.title3)
+                .foregroundStyle(VehicleType.busColor)
+                .frame(width: 28)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(stop.name)
+                    .font(.body)
+                Text(stop.code)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, DS.Spacing.gutter)
+        .frame(minHeight: 56)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            searchText = ""
+            stopResults = []
+            viewModel.selectStop(stop)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Stop \(stop.name), \(stop.code)")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    /// Debounced (250 ms) stop search; `.task(id:)` cancels the previous run when the text changes.
+    private func runStopSearch() async {
+        let query = trimmedQuery
+        guard query.count >= 2 else {
+            stopResults = []
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(250))
+        if Task.isCancelled { return }
+        let found = await GTFSSyncManager.shared.searchStops(query: query)
+        if Task.isCancelled { return }
+        let sorted = found.sorted { lhs, rhs in
+            let order = lhs.name.localizedStandardCompare(rhs.name)
+            if order != .orderedSame { return order == .orderedAscending }
+            return lhs.code < rhs.code
+        }
+        stopResults = Array(sorted.prefix(Self.maxStopResults))
     }
 
     // MARK: - Filter Pills (collapsed bar)
@@ -362,6 +501,56 @@ private struct DefaultSheetContent: View {
             }
         }
         .accessibilityLabel("\(type.label) line \(line)")
+        .accessibilityValue(isSelected ? "selected" : "not selected")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+// MARK: - Route Result Row (city-wide search)
+
+private struct RouteResultRow: View {
+    @Bindable var viewModel: MapViewModel
+    let route: Route
+
+    var body: some View {
+        let isSelected = viewModel.selectedLines.contains(route.shortName)
+        let vehicleType = route.type.vehicleType ?? .bus
+        let tint = vehicleType.color
+
+        HStack(spacing: 14) {
+            Text(route.shortName)
+                .font(.headline)
+                .foregroundStyle(.white)
+                .frame(width: 48, height: 36)
+                .background(tint, in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
+                .minimumScaleFactor(0.6)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(route.longName.isEmpty ? vehicleType.label : route.longName)
+                    .font(.body)
+                    .lineLimit(2)
+                if isSelected {
+                    Text("Selected")
+                        .font(.subheadline)
+                        .foregroundStyle(tint)
+                }
+            }
+
+            Spacer()
+
+            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 24))
+                .foregroundStyle(isSelected ? tint : Color(.systemGray3))
+        }
+        .padding(.horizontal, DS.Spacing.gutter)
+        .frame(minHeight: 64)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(DS.spring) {
+                viewModel.toggleLine(route.shortName)
+            }
+        }
+        .accessibilityLabel("\(vehicleType.label) line \(route.shortName)")
         .accessibilityValue(isSelected ? "selected" : "not selected")
         .accessibilityAddTraits(.isButton)
     }

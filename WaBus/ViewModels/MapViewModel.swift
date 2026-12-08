@@ -24,7 +24,6 @@ final class MapViewModel {
     var headings: [String: Double] = [:]
     let favouritesStore = FavouritesStore()
     var selectedDetent: PresentationDetent = .height(SheetLayout.collapsedHeight)
-    var searchText: String = ""
 
     // MARK: - Cached
 
@@ -32,9 +31,9 @@ final class MapViewModel {
     private(set) var busCount: Int = 0
     private(set) var tramCount: Int = 0
     private(set) var availableLines: [(line: String, type: VehicleType)] = []
-    private(set) var lineColors: [String: Color] = [:]
-    /// Text colour to draw on top of `lineColors` (from GTFS `route_text_color`).
-    private(set) var lineTextColors: [String: Color] = [:]
+    /// All bus/tram routes from the synced GTFS data (city-wide, not just what is on screen), naturally sorted by short name.
+    private(set) var allRoutes: [Route] = []
+    private var routeTypeByLine: [String: RouteType] = [:]
 
     // MARK: - Route & Stops
 
@@ -117,12 +116,42 @@ final class MapViewModel {
     private func runGTFSSync() {
         guard gtfsSyncTask == nil else { return }
         gtfsSyncTask = Task {
+            // Show cached routes straight away, then refresh after the (possible) download.
+            await GTFSSyncManager.shared.loadCacheIfNeeded()
+            await reloadRoutes()
             await GTFSSyncManager.shared.syncIfNeeded()
             gtfsSyncTask = nil
+            await reloadRoutes()
             recomputeAvailableLines()
             refreshLineColors()
         }
     }
+    private func reloadRoutes() async {
+        let routes = await GTFSSyncManager.shared.getAllRoutes()
+        var usable = routes.filter { $0.type != .other }
+        usable.sort { $0.shortName.localizedStandardCompare($1.shortName) == .orderedAscending }
+        var types: [String: RouteType] = [:]
+        for route in usable where types[route.shortName] == nil {
+            types[route.shortName] = route.type
+        }
+        allRoutes = usable
+        routeTypeByLine = types
+    }
+
+    // MARK: - Line Colour
+
+    /// The one colour rule: the vehicle type decides (bus blue, tram red).
+    /// Resolves line -> live vehicle type, else synced route type, else bus blue.
+    func color(forLine line: String) -> Color {
+        if let type = vehicleTypeForLine(line) {
+            return type.color
+        }
+        if let routeType = routeTypeByLine[line] {
+            return routeType.color
+        }
+        return VehicleType.busColor
+    }
+
 
     // MARK: - Favourites
 
@@ -238,6 +267,7 @@ final class MapViewModel {
 
     func selectLine(_ line: String) {
         selectedLines.insert(line)
+        fetchVehiclesForSelectedLine(line)
         fetchRouteDataIfNeeded(for: line)
     }
 
@@ -256,6 +286,27 @@ final class MapViewModel {
             rebuildRouteOverlays()
         } else {
             selectedLines.insert(line)
+            fetchVehiclesForSelectedLine(line)
+        }
+    }
+
+    /// Fetches a selected line's vehicles city-wide, so they show even outside the visible tiles.
+    /// They are kept by `pruneVehiclesOutside` because selected lines are exempt from pruning.
+    private func fetchVehiclesForSelectedLine(_ line: String) {
+        Task {
+            do {
+                let fetched = try await WaBusClient.shared.getVehicles(line: line)
+                guard selectedLines.contains(line) else { return }
+                var updated = vehicles
+                for vehicle in fetched {
+                    updated[vehicle.key] = vehicle
+                }
+                vehicles = updated
+                recomputeFiltered()
+                recomputeAvailableLines()
+            } catch {
+                logger.debug("Failed to fetch vehicles for selected line \(line): \(error.localizedDescription)")
+            }
             fetchRouteDataIfNeeded(for: line)
         }
     }
@@ -683,18 +734,19 @@ final class MapViewModel {
     }
 
     private func refreshFavouriteVehicles() async {
-        let favLines = favouritesStore.lines
-        guard !favLines.isEmpty else { return }
+        var linesToRefresh = Set(favouritesStore.lines.map(\.line))
+        linesToRefresh.formUnion(selectedLines)
+        guard !linesToRefresh.isEmpty else { return }
 
         var updated = vehicles
-        for fav in favLines {
+        for line in linesToRefresh {
             do {
-                let fetched = try await WaBusClient.shared.getVehicles(line: fav.line)
+                let fetched = try await WaBusClient.shared.getVehicles(line: line)
                 for vehicle in fetched {
                     updated[vehicle.key] = vehicle
                 }
             } catch {
-                logger.debug("Failed to refresh favourite line \(fav.line): \(error.localizedDescription)")
+                logger.debug("Failed to refresh line \(line): \(error.localizedDescription)")
             }
         }
         vehicles = updated

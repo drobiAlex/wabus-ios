@@ -25,3 +25,14 @@ enum VehicleType: Int, Codable, Sendable {
         }
     }
 }
+
+extension RouteType {
+    /// The live-vehicle type matching this GTFS route type (`nil` for `.other`).
+    var vehicleType: VehicleType? {
+        switch self {
+        case .bus: return .bus
+        case .tram: return .tram
+        case .other: return nil
+        }
+    }
+}
