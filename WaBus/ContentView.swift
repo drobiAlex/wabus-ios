@@ -105,7 +105,7 @@ struct ContentView: View {
         Button(action: locateMeTapped) {
             Image(systemName: isCenteredOnUser ? "location.fill" : "location")
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.blue)
+                .foregroundStyle(VehicleType.busColor)
                 .frame(width: DS.Size.minTapTarget, height: DS.Size.minTapTarget)
                 .background(Circle().fill(.ultraThinMaterial))
                 .contentShape(Circle())

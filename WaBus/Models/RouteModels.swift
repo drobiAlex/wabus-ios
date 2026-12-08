@@ -53,14 +53,6 @@ struct Route: Codable, Identifiable, Sendable {
         case type, color
         case textColor = "text_color"
     }
-
-    var displayColor: Color {
-        Color(hex: color) ?? .blue
-    }
-
-    var displayTextColor: Color {
-        Color(hex: textColor) ?? .white
-    }
 }
 
 struct RoutesResponse: Codable {

@@ -89,10 +89,6 @@ struct StopLine: Codable, Identifiable, Sendable {
         case longName = "long_name"
         case type, color, headsigns
     }
-
-    var displayColor: Color {
-        Color(hex: color) ?? .blue
-    }
 }
 
 struct StopLinesResponse: Codable {

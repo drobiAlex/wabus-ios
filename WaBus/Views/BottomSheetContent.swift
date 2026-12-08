@@ -454,9 +454,9 @@ private struct DefaultSheetContent: View {
         return HStack(spacing: 14) {
             Text(line)
                 .font(.headline)
-                .foregroundStyle(viewModel.lineTextColors[line] ?? .white)
+                .foregroundStyle(.white)
                 .frame(width: 48, height: 36)
-                .background(viewModel.lineColors[line] ?? type.color, in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
+                .background(type.color, in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
                 .minimumScaleFactor(0.6)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -752,10 +752,6 @@ private struct StopSheetContent: View {
         }
     }
 
-    private var lineColors: [String: Color] {
-        Dictionary(uniqueKeysWithValues: lines.map { ($0.line, $0.displayColor) })
-    }
-
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
@@ -829,7 +825,7 @@ private struct StopSheetContent: View {
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 8)
                                         .background(
-                                            selectedLine == nil ? Color.accentColor : Color.accentColor.opacity(0.12),
+                                            selectedLine == nil ? VehicleType.busColor : VehicleType.busColor.opacity(0.12),
                                             in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                                         )
                                         .frame(minHeight: DS.Size.minTapTarget)
@@ -841,6 +837,7 @@ private struct StopSheetContent: View {
 
                                 ForEach(lines) { line in
                                     let isSelected = selectedLine == line.line
+                                    let chipColor = line.type.color
                                     Button {
                                         withAnimation(DS.spring) {
                                             selectedLine = isSelected ? nil : line.line
@@ -848,11 +845,11 @@ private struct StopSheetContent: View {
                                     } label: {
                                         Text(line.line)
                                             .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(isSelected ? (viewModel.lineTextColors[line.line] ?? .white) : line.displayColor)
+                                            .foregroundStyle(isSelected ? Color.white : chipColor)
                                             .padding(.horizontal, 14)
                                             .padding(.vertical, 8)
                                             .background(
-                                                isSelected ? line.displayColor : line.displayColor.opacity(0.12),
+                                                isSelected ? chipColor : chipColor.opacity(0.12),
                                                 in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                                             )
                                             .frame(minHeight: DS.Size.minTapTarget)
@@ -961,9 +958,9 @@ private struct StopSheetContent: View {
         HStack(spacing: 14) {
             Text(arrival.line)
                 .font(.headline)
-                .foregroundStyle(viewModel.lineTextColors[arrival.line] ?? .white)
+                .foregroundStyle(.white)
                 .frame(width: 48, height: 36)
-                .background(lineColors[arrival.line] ?? Color.accentColor, in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
+                .background(viewModel.color(forLine: arrival.line), in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(arrival.headsign)
@@ -986,7 +983,7 @@ private struct StopSheetContent: View {
                     Text("\(totalMinutes) min")
                         .font(.body.weight(.semibold))
                         .monospacedDigit()
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(VehicleType.busColor)
                 } else if totalMinutes < 60 {
                     Text("\(totalMinutes) min")
                         .font(.body.weight(.semibold))

@@ -123,9 +123,9 @@ final class MapViewModel {
             gtfsSyncTask = nil
             await reloadRoutes()
             recomputeAvailableLines()
-            refreshLineColors()
         }
     }
+
     private func reloadRoutes() async {
         let routes = await GTFSSyncManager.shared.getAllRoutes()
         var usable = routes.filter { $0.type != .other }
@@ -151,7 +151,6 @@ final class MapViewModel {
         }
         return VehicleType.busColor
     }
-
 
     // MARK: - Favourites
 
@@ -267,8 +266,8 @@ final class MapViewModel {
 
     func selectLine(_ line: String) {
         selectedLines.insert(line)
-        fetchVehiclesForSelectedLine(line)
         fetchRouteDataIfNeeded(for: line)
+        fetchVehiclesForSelectedLine(line)
     }
 
     func deselectLine(_ line: String) {
@@ -286,6 +285,7 @@ final class MapViewModel {
             rebuildRouteOverlays()
         } else {
             selectedLines.insert(line)
+            fetchRouteDataIfNeeded(for: line)
             fetchVehiclesForSelectedLine(line)
         }
     }
@@ -307,7 +307,6 @@ final class MapViewModel {
             } catch {
                 logger.debug("Failed to fetch vehicles for selected line \(line): \(error.localizedDescription)")
             }
-            fetchRouteDataIfNeeded(for: line)
         }
     }
 
@@ -411,8 +410,7 @@ final class MapViewModel {
         let stopsOnlyForLine = selectedVehicle?.line
 
         for line in linesToShow {
-            let type = vehicleTypeForLine(line)
-            let routeColor = lineColors[line] ?? type?.color ?? .blue
+            let routeColor = color(forLine: line)
             let shapes: [RouteShape]?
             if line == selectedVehicle?.line, let vehicleShapes = selectedVehicleShapes {
                 shapes = vehicleShapes
@@ -578,25 +576,6 @@ final class MapViewModel {
             if lNum != nil { return true }
             if rNum != nil { return false }
             return lhs.line < rhs.line
-        }
-
-        refreshLineColors()
-    }
-
-    /// Fetches per-line colors from GTFS route data for the current available lines.
-    private func refreshLineColors() {
-        let newLines = availableLines.map(\.line)
-        Task {
-            var colors: [String: Color] = [:]
-            var textColors: [String: Color] = [:]
-            for lineName in newLines {
-                if let route = await GTFSSyncManager.shared.getRoute(byLine: lineName) {
-                    colors[lineName] = route.displayColor
-                    textColors[lineName] = route.displayTextColor
-                }
-            }
-            self.lineColors = colors
-            self.lineTextColors = textColors
         }
     }
 

@@ -38,7 +38,8 @@ SwiftUI iOS app for real-time Warsaw public transit (buses & trams) tracking. Us
 - **Tolerant date decoding** — `AppConfig.jsonDecoder` uses `.tolerantISO8601` (`SyncModels.swift`): ISO 8601 with or without fractional seconds, any number of fraction digits (the Go backend sends nanoseconds, which `.iso8601` rejects).
 - **Lossy sync decoding** — `SyncResponse` decodes routes/stops element by element (bad elements are dropped and logged) and treats calendars/calendar_dates as optional (`[]` on failure). `GTFSCalendar`/`CalendarDate` accept both PascalCase and snake_case keys, so they have no memberwise init.
 - **`RouteType.other`** (raw -1) is the fallback for any GTFS route_type besides tram (0) and bus (3); unknown raw values decode to it instead of throwing. Switches over `RouteType` must handle it.
-- Line badges use `viewModel.lineColors[line]` for the fill and `viewModel.lineTextColors[line] ?? .white` for the text (GTFS `route_text_color`).
+- **One colour rule**: the vehicle type decides the colour everywhere (bus blue, tram red; `VehicleType.color`, `RouteType.color`, grey for `.other`); GTFS `route_color` is not used. Text on it is white. `MapViewModel.color(forLine:)` resolves line -> live vehicle type -> synced route type -> bus blue. The AccentColor asset is the same bus blue.
+- **Search** (`DefaultSheetContent`): empty text lists live on-screen lines; non-empty text searches `allRoutes` (Lines) and `GTFSSyncManager.searchStops` (Stops, debounced 250 ms, min 2 chars, max 30).
 
 ### Map Performance
 
