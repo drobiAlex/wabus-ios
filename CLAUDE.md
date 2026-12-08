@@ -17,7 +17,7 @@ SwiftUI iOS app for real-time Warsaw public transit (buses & trams) tracking. Us
 
 1. **App launch** → `GTFSSyncManager.syncIfNeeded()` downloads static GTFS data (routes, stops, calendars) via `/v1/sync` bulk endpoint. Runs in a background `Task` started from `MapViewModel.start()` (and again on return to foreground); it never blocks the UI, there is no loading screen. When it finishes, per-line colors (`lineColors`) are refreshed from GTFS.
 2. **Map display** → `MapViewModel` connects to WebSocket (`/v1/ws`) for real-time vehicle positions. Subscribes/unsubscribes to map tiles (zoom 14) as the user pans. Vehicles absent from a tile snapshot are removed, vehicles in unsubscribed tiles are dropped (except favourite/selected lines and the selected vehicle). There is no age-based pruning: the backend only sends an update when a vehicle moves, so a stationary bus must stay on the map.
-3. **WebSocket messages** → `snapshot` (full tile data) and `delta` (incremental updates/removes) messages update the vehicle dictionary. Headings are computed from position deltas.
+3. **WebSocket messages** → `snapshot` (full tile data) and `delta` (incremental updates/removes) messages update the vehicle dictionary. Vehicles carry an optional server `bearing` (degrees clockwise from north); the map uses `vehicle.bearing ?? headings[key]`, where `headings` is the on-device fallback computed from position deltas. Selecting a line fetches its vehicles city-wide (`getVehicles(line:)`) and they are refreshed every 60s like favourites; selected lines are exempt from tile pruning.
 4. **Schedules** → fetched on-demand per stop via `ScheduleService` with 5-min in-memory cache.
 
 ### Key Services (all singletons)
