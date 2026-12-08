@@ -31,6 +31,13 @@ actor GTFSSyncManager {
     /// Returns true if data is loaded and ready to use
     var isReady: Bool { isLoaded }
 
+    /// Loads the on-disk cache into memory if that has not happened yet (no network).
+    func loadCacheIfNeeded() async {
+        if !isLoaded {
+            await loadFromDisk()
+        }
+    }
+
     /// Call on app launch to ensure data is fresh.
     /// Loads from disk first, then syncs with server if needed.
     func syncIfNeeded() async {

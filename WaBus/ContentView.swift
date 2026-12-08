@@ -19,8 +19,14 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var pendingCenterOnUser = false
     @State private var showLocationAlert = false
+    /// Launch auto-centre on the user: done once per launch (or abandoned), never repeated.
+    @State private var didAutoCenter = false
+    @State private var didRequestPermissionAtLaunch = false
 
     private static let streetSpan = MKCoordinateSpan(latitudeDelta: 0.015, longitudeDelta: 0.015)
+    private static let warsawCentre = CLLocation(latitude: 52.2297, longitude: 21.0122)
+    /// Fixes further than this from Warsaw centre keep the default Warsaw start.
+    private static let autoCenterMaxDistanceMeters: CLLocationDistance = 40_000
 
     /// True when the visible map centre is (almost) on the user's position.
     private var isCenteredOnUser: Bool {
@@ -74,12 +80,16 @@ struct ContentView: View {
         }
         .onChange(of: location.authorizationStatus) { _, _ in
             centerIfPending()
+            autoCenterAtLaunch()
         }
         .onChange(of: location.coordinate?.latitude) { _, _ in
             centerIfPending()
+            autoCenterAtLaunch()
         }
         .task {
             viewModel.start()
+            // The coordinate may already be available, in which case onChange never fires.
+            autoCenterAtLaunch()
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .background {
@@ -95,7 +105,7 @@ struct ContentView: View {
         Button(action: locateMeTapped) {
             Image(systemName: isCenteredOnUser ? "location.fill" : "location")
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.blue)
+                .foregroundStyle(VehicleType.busColor)
                 .frame(width: DS.Size.minTapTarget, height: DS.Size.minTapTarget)
                 .background(Circle().fill(.ultraThinMaterial))
                 .contentShape(Circle())
@@ -105,6 +115,7 @@ struct ContentView: View {
     }
 
     private func locateMeTapped() {
+        didAutoCenter = true
         switch location.authorizationStatus {
         case .notDetermined:
             pendingCenterOnUser = true
@@ -134,6 +145,35 @@ struct ContentView: View {
             pendingCenterOnUser = false
         default:
             break
+        }
+    }
+
+    /// Centres once per launch on the user when location is (or becomes) authorised.
+    /// Requests permission on first launch; does nothing when denied/restricted (no alert at launch).
+    private func autoCenterAtLaunch() {
+        guard !didAutoCenter else { return }
+        if viewModel.cameraPosition.positionedByUser {
+            didAutoCenter = true
+            return
+        }
+        switch location.authorizationStatus {
+        case .notDetermined:
+            if !didRequestPermissionAtLaunch {
+                didRequestPermissionAtLaunch = true
+                location.requestWhenInUse()
+            }
+        case .authorizedWhenInUse, .authorizedAlways:
+            guard let coordinate = location.coordinate else { return }
+            didAutoCenter = true
+            let fix = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+            let distance = fix.distance(from: Self.warsawCentre)
+            if distance <= Self.autoCenterMaxDistanceMeters {
+                centerOnUser()
+            }
+        case .denied, .restricted:
+            didAutoCenter = true
+        @unknown default:
+            didAutoCenter = true
         }
     }
 

@@ -12,6 +12,8 @@ struct Vehicle: Codable, Identifiable, Sendable {
     let timestamp: Date
     let tileId: String
     let updatedAt: Date
+    /// Direction of travel in degrees clockwise from north (0..360). Absent on older backends or before the vehicle moves.
+    let bearing: Double?
 
     var id: String { key }
 
