@@ -11,13 +11,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Remote build
 
-Builds run on a Mac build box, as a separate macOS user, not on the VPS. The Mac builds what is pushed to GitHub: the wrapper pushes the current branch to `origin`, then the Mac fetches `<branch>` from GitHub, checks it out detached and builds it.
+Builds run on a Mac build box, as a separate macOS user, not on the VPS. The Mac builds what is pushed to it: the wrapper pushes the current branch into the Mac's bare repository, then the Mac checks it out detached and builds it. GitHub is not involved, so a branch does not need to be on GitHub to be built.
 
 - `scripts/remote-build.sh build` — Debug build for the generic iOS Simulator; prints the errors and `BUILD SUCCEEDED`/`BUILD FAILED`
 - `scripts/remote-build.sh status` — Mac checkout commit and last build result
 - Not available yet: tests, screenshots, device runs.
 - Commit first (uncommitted tracked changes are refused). Needs the SSH host alias `wabus-mac`.
-- The SSH key is pinned to `scripts/mac-remote-shell.sh` (installed on the Mac outside the checkout; see its header). Only the verbs above are accepted. Changes to that script must be re-copied to the Mac by hand.
+- The SSH key is pinned to a forced command on the Mac; its source lives in the agent-ops repository (`mac/builder/wabus-remote`), not here. Only the verbs above are accepted. Do not ask to change or re-copy it.
 
 ## Architecture
 

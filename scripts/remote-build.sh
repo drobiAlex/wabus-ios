@@ -1,14 +1,15 @@
 #!/bin/bash
-# Push the current branch to GitHub and build it on the Mac build box.
+# Push the current branch to the Mac build box and build it there.
 #
 #   scripts/remote-build.sh build              # Debug build for the iOS Simulator (compile check)
 #   scripts/remote-build.sh status             # what the Mac is on right now
 #
-# The Mac builds what is pushed to GitHub: this script pushes the current branch to origin
-# (plain push, no force), then asks the Mac to `build <branch>`, which fetches that branch
-# from GitHub and builds it. The SSH key is pinned to scripts/mac-remote-shell.sh (installed
-# on the Mac as a forced command), so `build <branch>` and `status` are the only things this
-# machine can run there. Needs the SSH host alias `wabus-mac`.
+# The Mac builds what is pushed to it: this script pushes the current branch into the Mac's
+# bare repository build/wabus.git (a scratch mirror only this script writes, so --force),
+# then asks the Mac to `sync <branch>` and `build`. GitHub is not involved. The SSH key is
+# pinned to a forced command on the Mac (source: agent-ops, mac/builder/wabus-remote), so
+# that push, `sync`, `build` and `status` are the only things this machine can run there.
+# Needs the SSH host alias `wabus-mac`.
 set -euo pipefail
 
 action="${1:-build}"; shift || true
@@ -42,5 +43,6 @@ if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
     exit 1
 fi
 
-git push -q origin "$branch"
-run_remote build "$branch"
+git push -q --force wabus-mac:build/wabus.git "$branch"
+run_remote sync "$branch"
+run_remote build
