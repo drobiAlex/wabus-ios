@@ -462,6 +462,13 @@ private struct VehicleSheetContent: View {
                             .controlSize(.mini)
                     }
                 }
+                if let headsign = vehicle.headsign, !headsign.isEmpty {
+                    Text("\u{2192} \(headsign)")
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .accessibilityLabel("To \(headsign)")
+                }
                 Text(vehicle.vehicleNumber)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
