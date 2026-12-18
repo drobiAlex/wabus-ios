@@ -12,6 +12,10 @@ struct Vehicle: Codable, Identifiable, Sendable {
     let timestamp: Date
     let tileId: String
     let updatedAt: Date
+    /// Degrees clockwise from north. Absent from older backends and when unknown.
+    let bearing: Double?
+    /// Destination headsign of the trip. Optional: older backends do not send it.
+    let headsign: String?
 
     var id: String { key }
 

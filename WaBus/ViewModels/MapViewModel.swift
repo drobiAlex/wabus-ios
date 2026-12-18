@@ -590,6 +590,21 @@ final class MapViewModel {
         }
     }
 
+    /// Backend bearing wins; otherwise a real move (>= 20 m) gives a computed heading; otherwise the
+    /// last good heading is kept. No heading at all means no arrow.
+    private func applyHeading(for vehicle: Vehicle, previous: Vehicle?, into headings: inout [String: Double]) {
+        if let heading = VehicleHeading.resolve(
+            backendBearing: vehicle.bearing,
+            lastGood: headings[vehicle.key],
+            from: previous?.coordinate,
+            to: vehicle.coordinate
+        ) {
+            headings[vehicle.key] = heading
+        } else {
+            headings.removeValue(forKey: vehicle.key)
+        }
+    }
+
     private func handleSnapshot(_ snapshot: [Vehicle]) {
         var updatedVehicles = vehicles
         var updatedHeadings = headings
@@ -603,19 +618,7 @@ final class MapViewModel {
         }
 
         for vehicle in snapshot {
-            if let old = updatedVehicles[vehicle.key] {
-                let dlat = vehicle.lat - old.lat
-                let dlon = vehicle.lon - old.lon
-                if abs(dlat) > 1e-6 || abs(dlon) > 1e-6 {
-                    let lat1 = old.lat * .pi / 180
-                    let lat2 = vehicle.lat * .pi / 180
-                    let dLon = dlon * .pi / 180
-                    let x = sin(dLon) * cos(lat2)
-                    let y = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
-                    let bearing = atan2(x, y) * 180 / .pi
-                    updatedHeadings[vehicle.key] = (bearing + 360).truncatingRemainder(dividingBy: 360)
-                }
-            }
+            applyHeading(for: vehicle, previous: updatedVehicles[vehicle.key], into: &updatedHeadings)
             updatedVehicles[vehicle.key] = vehicle
         }
 
@@ -633,19 +636,8 @@ final class MapViewModel {
         var linesChanged = false
 
         for vehicle in updates {
-            if let old = updatedVehicles[vehicle.key] {
-                let dlat = vehicle.lat - old.lat
-                let dlon = vehicle.lon - old.lon
-                if abs(dlat) > 1e-6 || abs(dlon) > 1e-6 {
-                    let lat1 = old.lat * .pi / 180
-                    let lat2 = vehicle.lat * .pi / 180
-                    let dLon = dlon * .pi / 180
-                    let x = sin(dLon) * cos(lat2)
-                    let y = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
-                    let bearing = atan2(x, y) * 180 / .pi
-                    updatedHeadings[vehicle.key] = (bearing + 360).truncatingRemainder(dividingBy: 360)
-                }
-            } else {
+            applyHeading(for: vehicle, previous: updatedVehicles[vehicle.key], into: &updatedHeadings)
+            if updatedVehicles[vehicle.key] == nil {
                 let lineKey = "\(vehicle.type.rawValue)-\(vehicle.line)"
                 if !_lineTypeKeys.contains(lineKey) {
                     linesChanged = true
