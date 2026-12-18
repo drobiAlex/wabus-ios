@@ -48,7 +48,9 @@ struct MapContentView: View {
                     VehicleAnnotationView(
                         vehicle: vehicle,
                         heading: viewModel.headings[vehicle.key],
-                        isSelected: viewModel.selectedVehicle?.key == vehicle.key
+                        isSelected: viewModel.selectedVehicle?.key == vehicle.key,
+                        fillColor: viewModel.lineColors[vehicle.line],
+                        textColor: viewModel.lineTextColors[vehicle.line] ?? .white
                     )
                     .onTapGesture {
                         viewModel.selectVehicle(vehicle)

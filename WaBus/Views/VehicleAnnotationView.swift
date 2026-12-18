@@ -4,6 +4,11 @@ struct VehicleAnnotationView: View {
     let vehicle: Vehicle
     var heading: Double?
     var isSelected: Bool = false
+    /// Line colour (same source as the route polyline and line badges) and the text colour that sits on it.
+    var fillColor: Color? = nil
+    var textColor: Color = .white
+
+    private var fill: Color { fillColor ?? vehicle.type.color }
 
     var body: some View {
         HStack(spacing: 5) {
@@ -13,10 +18,10 @@ struct VehicleAnnotationView: View {
             Text(vehicle.line)
                 .font(DS.bodyBold)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(textColor)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(vehicle.type.color)
+        .background(fill)
         .clipShape(Capsule())
         .overlay {
             // Direction pointer: a small arrow on the capsule edge, on the side the vehicle is heading.
@@ -30,8 +35,8 @@ struct VehicleAnnotationView: View {
                     let edge = 1 / sqrt((s / rx) * (s / rx) + (c / ry) * (c / ry)) + 3
                     Image(systemName: "location.north.fill")
                         .font(.system(size: 13, weight: .black))
-                        .foregroundStyle(.white)
-                        .shadow(color: vehicle.type.color, radius: 1.5)
+                        .foregroundStyle(textColor)
+                        .shadow(color: fill, radius: 1.5)
                         .shadow(color: .black.opacity(0.4), radius: 1)
                         .rotationEffect(.degrees(heading))
                         .position(x: rx + s * edge, y: ry + c * edge)
@@ -43,10 +48,10 @@ struct VehicleAnnotationView: View {
         .overlay {
             if isSelected {
                 Capsule()
-                    .strokeBorder(.white, lineWidth: 2.5)
+                    .strokeBorder(textColor, lineWidth: 2.5)
             }
         }
-        .shadow(color: isSelected ? vehicle.type.color.opacity(0.6) : .black.opacity(0.15), radius: isSelected ? 8 : 2, y: isSelected ? 0 : 1)
+        .shadow(color: isSelected ? fill.opacity(0.6) : .black.opacity(0.15), radius: isSelected ? 8 : 2, y: isSelected ? 0 : 1)
         .scaleEffect(isSelected ? 1.15 : 1.0)
         .animation(DS.spring, value: isSelected)
         .frame(minWidth: DS.Size.minTapTarget, minHeight: DS.Size.minTapTarget)
