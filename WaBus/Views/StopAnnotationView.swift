@@ -2,7 +2,7 @@ import SwiftUI
 
 struct StopAnnotationView: View {
     let stop: Stop
-    var color: Color = .blue
+    var color: Color = VehicleType.busColor
     var isSelected: Bool = false
 
     private var dotSize: CGFloat {
