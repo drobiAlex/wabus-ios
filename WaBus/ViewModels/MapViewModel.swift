@@ -221,7 +221,8 @@ final class MapViewModel {
                 liveVehiclesByLine[line] = fetched
             }
             if liveShapesByLine[line] == nil {
-                let shapes = routeShapesCache[line]?.shapes ?? (try? await WaBusClient.shared.getRouteShape(line: line))
+                var shapes = routeShapesCache[line]?.shapes
+                if shapes == nil { shapes = try? await WaBusClient.shared.getRouteShape(line: line) }
                 if let shapes { liveShapesByLine[line] = shapes.map(\.coordinates) }
             }
         }
