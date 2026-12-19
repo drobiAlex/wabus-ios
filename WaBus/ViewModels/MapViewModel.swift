@@ -39,6 +39,8 @@ final class MapViewModel {
 
     private(set) var activeRoutePolylines: [RoutePolyline] = []
     private(set) var activeRouteStops: [Stop] = []
+    /// Short curved branches from the route line to each stop that is off the line; computed once per overlay rebuild.
+    private(set) var activeRouteConnectors: [RoutePolyline] = []
     private(set) var activeRouteStopColors: [String: Color] = [:]
 
     // MARK: - Zoom Level
@@ -141,6 +143,11 @@ final class MapViewModel {
     // MARK: - Line Colour
 
     /// Line colour: live vehicle type, else synced route type, else bus tint.
+    /// Mode of a line: live vehicle, else synced route type, else bus.
+    func vehicleType(forLine line: String) -> VehicleType {
+        vehicleTypeForLine(line) ?? routeTypeByLine[line]?.vehicleType ?? .bus
+    }
+
     func color(forLine line: String) -> Color {
         if let type = vehicleTypeForLine(line) {
             return type.color
@@ -187,6 +194,49 @@ final class MapViewModel {
             fetchVehicleRouteData(for: vehicle.line)
         }
         recomputeFiltered()
+    }
+
+    /// Opens a live vehicle from elsewhere (e.g. a stop's arrival list): selects it, centres the map on it and
+    /// collapses the sheet to the vehicle card.
+    func focusVehicle(_ vehicle: Vehicle) {
+        selectVehicle(vehicle)
+        selectedDetent = .height(SheetLayout.collapsedHeight)
+        withAnimation(DS.spring) {
+            cameraPosition = .region(MKCoordinateRegion(
+                center: vehicle.coordinate,
+                span: MKCoordinateSpan(latitudeDelta: 0.008, longitudeDelta: 0.008)
+            ))
+        }
+    }
+
+    // MARK: - Arrival matching
+
+    private var liveVehiclesByLine: [String: [Vehicle]] = [:]
+    private var liveShapesByLine: [String: [[CLLocationCoordinate2D]]] = [:]
+
+    /// Fetches live vehicles (city-wide) and route shapes for the lines of imminent arrivals at a stop.
+    func loadLiveContext(lines: Set<String>) async {
+        for line in lines {
+            if let fetched = try? await WaBusClient.shared.getVehicles(line: line) {
+                liveVehiclesByLine[line] = fetched
+            }
+            if liveShapesByLine[line] == nil {
+                var shapes = routeShapesCache[line]?.shapes
+                if shapes == nil { shapes = try? await WaBusClient.shared.getRouteShape(line: line) }
+                if let shapes { liveShapesByLine[line] = shapes.map(\.coordinates) }
+            }
+        }
+    }
+
+    /// Live vehicle per arrival id, for arrivals due within 30 minutes.
+    func liveMatches(for arrivals: [StopTime], stop: Stop, now: Date) -> [String: Vehicle] {
+        let soon = arrivals
+            .filter { ($0.arrivalDate?.timeIntervalSince(now) ?? .infinity) <= 30 * 60 }
+            .sorted { ($0.arrivalDate ?? .distantFuture) < ($1.arrivalDate ?? .distantFuture) }
+        return ArrivalMatcher.assign(
+            arrivals: soon, stop: stop.coordinate,
+            vehiclesByLine: liveVehiclesByLine, shapesByLine: liveShapesByLine
+        )
     }
 
     func deselectVehicle() {
@@ -402,6 +452,7 @@ final class MapViewModel {
         var polylines: [RoutePolyline] = []
         var stops: [Stop] = []
         var stopColors: [String: Color] = [:]
+        var connectors: [RoutePolyline] = []
         var seenStopIds = Set<String>()
 
         // Collect lines to show: selectedLines + selected vehicle's line
@@ -436,6 +487,9 @@ final class MapViewModel {
                         if seenStopIds.insert(stop.id).inserted {
                             stops.append(stop)
                             stopColors[stop.id] = routeColor
+                            if let shapes, let pts = RouteGeometry.connector(to: stop.coordinate, lines: shapes.map(\.coordinates)) {
+                                connectors.append(RoutePolyline(id: "conn-\(stop.id)", coordinates: pts, color: routeColor))
+                            }
                         }
                     }
                 }
@@ -445,6 +499,7 @@ final class MapViewModel {
         activeRoutePolylines = polylines
         activeRouteStops = stops
         activeRouteStopColors = stopColors
+        activeRouteConnectors = connectors
     }
 
     private func vehicleTypeForLine(_ line: String) -> VehicleType? {

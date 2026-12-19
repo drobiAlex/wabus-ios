@@ -15,11 +15,11 @@ struct StopAnnotationView: View {
 
     var body: some View {
         Circle()
-            .fill(color)
+            .fill(.white)
             .frame(width: dotSize, height: dotSize)
             .overlay(
                 Circle()
-                    .strokeBorder(.white, lineWidth: borderWidth)
+                    .strokeBorder(color, lineWidth: borderWidth + 1)
             )
             .shadow(color: .black.opacity(0.3), radius: 3, y: 0)
             .scaleEffect(isSelected ? 1.15 : 1.0)
