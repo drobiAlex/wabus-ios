@@ -6,8 +6,9 @@ struct ClusterAnnotationView: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(cluster.type.color)
-                .frame(width: 40, height: 40)
+                .fill(cluster.type?.color ?? .mixedTint)
+                .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                .frame(width: 36, height: 36)
             Text(cluster.count > 99 ? "99+" : "\(cluster.count)")
                 .font(DS.smallBold)
                 .monospacedDigit()

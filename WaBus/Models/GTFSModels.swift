@@ -72,5 +72,6 @@ struct VehicleCluster: Identifiable {
     let id: String
     let coordinate: CLLocationCoordinate2D
     let count: Int
-    let type: VehicleType
+    /// `nil` for a mixed cluster of buses and trams.
+    let type: VehicleType?
 }

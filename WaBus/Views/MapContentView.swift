@@ -35,7 +35,7 @@ struct MapContentView: View {
             }
 
             ForEach(viewModel.vehicleClusters) { cluster in
-                Annotation("\(cluster.count)", coordinate: cluster.coordinate) {
+                Annotation("", coordinate: cluster.coordinate) {
                     ClusterAnnotationView(cluster: cluster)
                         .onTapGesture {
                             viewModel.zoomToCluster(cluster)
@@ -44,13 +44,11 @@ struct MapContentView: View {
             }
 
             ForEach(viewModel.singleVehicles, id: \.key) { vehicle in
-                Annotation(vehicle.line, coordinate: vehicle.coordinate) {
+                Annotation("", coordinate: vehicle.coordinate) {
                     VehicleAnnotationView(
                         vehicle: vehicle,
                         heading: viewModel.headings[vehicle.key],
-                        isSelected: viewModel.selectedVehicle?.key == vehicle.key,
-                        fillColor: viewModel.lineColors[vehicle.line],
-                        textColor: viewModel.lineTextColors[vehicle.line] ?? .white
+                        isSelected: viewModel.selectedVehicle?.key == vehicle.key
                     )
                     .onTapGesture {
                         viewModel.selectVehicle(vehicle)

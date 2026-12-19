@@ -54,13 +54,10 @@ struct Route: Codable, Identifiable, Sendable {
         case textColor = "text_color"
     }
 
-    var displayColor: Color {
-        Color(hex: color) ?? .blue
-    }
+    /// The vehicle type decides the colour; GTFS `route_color` is not used.
+    var displayColor: Color { type.color }
 
-    var displayTextColor: Color {
-        Color(hex: textColor) ?? .white
-    }
+    var displayTextColor: Color { .white }
 }
 
 struct RoutesResponse: Codable {

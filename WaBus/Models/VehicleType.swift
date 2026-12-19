@@ -18,9 +18,9 @@ enum VehicleType: Int, Codable, Sendable {
         }
     }
 
-    /// The single source of truth for line colours: the vehicle type decides.
-    static let busColor = Color(red: 0.20, green: 0.48, blue: 1.0)
-    static let tramColor = Color(red: 1.0, green: 0.27, blue: 0.35)
+    /// The single source of truth for colours: the vehicle type decides (see `Color.busTint` / `Color.tramTint`).
+    static let busColor = Color.busTint
+    static let tramColor = Color.tramTint
 
     var systemImage: String {
         switch self {
@@ -39,4 +39,13 @@ extension RouteType {
         case .other: return nil
         }
     }
+}
+
+extension Color {
+    /// Buses: deep indigo, #3340A6. White text contrast about 9:1.
+    static let busTint = Color(red: 0x33 / 255.0, green: 0x40 / 255.0, blue: 0xA6 / 255.0)
+    /// Trams: warm red, #C8372D. White text contrast about 5.3:1.
+    static let tramTint = Color(red: 0xC8 / 255.0, green: 0x37 / 255.0, blue: 0x2D / 255.0)
+    /// Mixed clusters (buses and trams together).
+    static let mixedTint = Color(red: 0.25, green: 0.26, blue: 0.29)
 }
