@@ -25,7 +25,7 @@ struct MapContentView: View {
                 Annotation(stopLabel(for: stop), coordinate: stop.coordinate) {
                     StopAnnotationView(
                         stop: stop,
-                        color: viewModel.activeRouteStopColors[stop.id] ?? .blue,
+                        color: viewModel.activeRouteStopColors[stop.id] ?? .busTint,
                         isSelected: viewModel.selectedStop?.id == stop.id
                     )
                     .onTapGesture {

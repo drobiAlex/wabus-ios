@@ -42,10 +42,10 @@ extension RouteType {
 }
 
 extension Color {
-    /// Buses: deep indigo, #3340A6. White text contrast about 9:1.
-    static let busTint = Color(red: 0x33 / 255.0, green: 0x40 / 255.0, blue: 0xA6 / 255.0)
-    /// Trams: warm red, #C8372D. White text contrast about 5.3:1.
-    static let tramTint = Color(red: 0xC8 / 255.0, green: 0x37 / 255.0, blue: 0x2D / 255.0)
+    /// Buses: WTP/ZTM Warszawa bus purple, #880077 (GTFS route_color of ordinary bus lines). White text contrast about 9.1:1.
+    static let busTint = Color(red: 0x88 / 255.0, green: 0x00 / 255.0, blue: 0x77 / 255.0)
+    /// Trams: WTP/ZTM Warszawa tram red, #B60000 (GTFS route_color of all tram lines). White text contrast about 7.0:1.
+    static let tramTint = Color(red: 0xB6 / 255.0, green: 0x00 / 255.0, blue: 0x00 / 255.0)
     /// Mixed clusters (buses and trams together).
     static let mixedTint = Color(red: 0.25, green: 0.26, blue: 0.29)
 }
