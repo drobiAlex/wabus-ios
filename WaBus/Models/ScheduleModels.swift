@@ -90,9 +90,8 @@ struct StopLine: Codable, Identifiable, Sendable {
         case type, color, headsigns
     }
 
-    var displayColor: Color {
-        Color(hex: color) ?? .blue
-    }
+    /// The vehicle type decides the colour; GTFS `route_color` is not used.
+    var displayColor: Color { type.color }
 }
 
 struct StopLinesResponse: Codable {

@@ -34,10 +34,6 @@ final class MapViewModel {
     /// All bus/tram routes from the synced GTFS data (city-wide, not just what is on screen), naturally sorted by short name.
     private(set) var allRoutes: [Route] = []
     private var routeTypeByLine: [String: RouteType] = [:]
-    /// Per-line colour from GTFS `route_color` (city-wide). Lines without one fall back to the type colour.
-    private(set) var lineColors: [String: Color] = [:]
-    /// Text colour to draw on top of `lineColors` (from GTFS `route_text_color`).
-    private(set) var lineTextColors: [String: Color] = [:]
 
     // MARK: - Route & Stops
 
@@ -135,24 +131,17 @@ final class MapViewModel {
         var usable = routes.filter { $0.type != .other }
         usable.sort { $0.shortName.localizedStandardCompare($1.shortName) == .orderedAscending }
         var types: [String: RouteType] = [:]
-        var colors: [String: Color] = [:]
-        var textColors: [String: Color] = [:]
         for route in usable where types[route.shortName] == nil {
             types[route.shortName] = route.type
-            colors[route.shortName] = route.displayColor
-            textColors[route.shortName] = route.displayTextColor
         }
-        lineColors = colors
-        lineTextColors = textColors
         allRoutes = usable
         routeTypeByLine = types
     }
 
     // MARK: - Line Colour
 
-    /// Per-line GTFS colour; falls back to live vehicle type, else synced route type, else bus blue.
+    /// Line colour: live vehicle type, else synced route type, else bus tint.
     func color(forLine line: String) -> Color {
-        if let color = lineColors[line] { return color }
         if let type = vehicleTypeForLine(line) {
             return type.color
         }
@@ -164,7 +153,7 @@ final class MapViewModel {
 
     /// Text colour for drawing on top of `color(forLine:)`.
     func textColor(forLine line: String) -> Color {
-        lineTextColors[line] ?? .white
+        .white
     }
 
     // MARK: - Favourites
@@ -562,7 +551,7 @@ final class MapViewModel {
                     id: "cl-\(key)",
                     coordinate: CLLocationCoordinate2D(latitude: avgLat, longitude: avgLon),
                     count: cell.count,
-                    type: bc >= cell.count - bc ? .bus : .tram
+                    type: bc == cell.count ? .bus : (bc == 0 ? .tram : nil)
                 ))
             }
         }
