@@ -44,8 +44,16 @@ struct MapContentView: View {
     }
     }
 
+    /// Route stops, minus any hidden under a vehicle marker (a stop dot would otherwise show through the number).
+    private var visibleStops: [Stop] {
+        let vehicles = viewModel.singleVehicles
+        return viewModel.activeRouteStops.filter { stop in
+            !vehicles.contains { abs($0.lat - stop.lat) < 0.00012 && abs($0.lon - stop.lon) < 0.0002 }
+        }
+    }
+
     @MapContentBuilder private var stopAnnotations: some MapContent {
-    ForEach(viewModel.activeRouteStops) { stop in
+    ForEach(visibleStops) { stop in
         Annotation(stopLabel(for: stop), coordinate: stop.coordinate) {
             StopAnnotationView(
                 stop: stop,
@@ -56,7 +64,6 @@ struct MapContentView: View {
                 viewModel.selectStop(stop)
             }
         }
-        .zIndex(1)
     }
     }
 
@@ -68,7 +75,6 @@ struct MapContentView: View {
                     viewModel.zoomToCluster(cluster)
                 }
         }
-        .zIndex(2)
     }
     }
 
@@ -84,7 +90,6 @@ struct MapContentView: View {
                 viewModel.selectVehicle(vehicle)
             }
         }
-        .zIndex(viewModel.selectedVehicle?.key == vehicle.key ? 4 : 3)
     }
     }
 
