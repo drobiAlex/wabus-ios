@@ -313,9 +313,7 @@ private struct DefaultSheetContent: View {
                 }
 
                 if !viewModel.favouritesStore.lines.isEmpty {
-                    Divider()
-                        .frame(height: 32)
-                        .overlay(Color(.separator))
+                    Color.clear.frame(width: 6, height: 1)
                 }
 
                 ForEach(viewModel.favouritesStore.lines) { fav in
@@ -350,20 +348,14 @@ private struct DefaultSheetContent: View {
                     .monospacedDigit()
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .frame(minWidth: 70)
+            .frame(height: 36)
             .background {
                 if isActive {
                     Capsule().fill(type.color)
-                } else {
-                    Capsule()
-                        .fill(.ultraThinMaterial)
-                        .overlay(
-                            Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 1)
-                        )
                 }
             }
-            .foregroundStyle(isActive ? .white : .secondary)
+            .glassEffect(isActive ? Glass.clear : Glass.regular, in: .capsule)
+            .foregroundStyle(isActive ? .white : .primary)
         }
         .frame(minHeight: DS.Size.minTapTarget)
         .sensoryFeedback(.selection, trigger: isActive)
@@ -387,19 +379,13 @@ private struct DefaultSheetContent: View {
                     .font(.subheadline.weight(.semibold))
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .frame(minHeight: DS.Size.minTapTarget)
+            .frame(height: 36)
             .background {
                 if isSelected {
                     Capsule().fill(fav.type.color)
-                } else {
-                    Capsule()
-                        .fill(.ultraThinMaterial)
-                        .overlay(
-                            Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 1)
-                        )
                 }
             }
+            .glassEffect(isSelected ? Glass.clear : Glass.regular, in: .capsule)
             .foregroundStyle(isSelected ? .white : .primary)
         }
         .sensoryFeedback(.selection, trigger: isSelected)
@@ -574,18 +560,11 @@ private struct VehicleSheetContent: View {
                 vehicleMiniBar
                     .padding(.top, DS.Spacing.lg)
 
-                // Detail content
-                TimelineView(.periodic(from: .now, by: 30)) { context in
-                    infoRow(title: "Updated", value: relativeUpdated(at: context.date), icon: "clock")
-                }
-                .padding(.horizontal, DS.Spacing.gutter)
-
                 // Route stops
                 if !viewModel.activeRouteStops.isEmpty {
                     VStack(alignment: .leading, spacing: DS.Spacing.sm) {
-                        Text("ROUTE STOPS")
-                            .font(.footnote.weight(.semibold))
-                            .tracking(0.8)
+                        Text("Route stops")
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, DS.Spacing.gutter)
 
@@ -596,7 +575,7 @@ private struct VehicleSheetContent: View {
                                         .fill(vehicle.type.color)
                                         .frame(width: 10, height: 10)
                                     Text(stop.name)
-                                        .font(.body)
+                                        .font(.system(size: 17))
                                     Spacer()
                                 }
                                 .padding(.horizontal, DS.Spacing.gutter)
@@ -626,44 +605,28 @@ private struct VehicleSheetContent: View {
     // MARK: - Mini Bar
 
     private var vehicleMiniBar: some View {
-        HStack(spacing: 14) {
-            // Line badge
-            ZStack {
-                Circle()
-                    .fill(vehicle.type.color)
-                    .frame(width: 48, height: 48)
+        HStack(spacing: 12) {
+            LineBadge(line: vehicle.line, type: vehicle.type)
 
-                VStack(spacing: 1) {
-                    Image(systemName: vehicle.type.systemImage)
-                        .font(.system(size: 13, weight: .bold))
-                    Text(vehicle.line)
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                }
-                .foregroundStyle(.white)
-            }
-
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text("Line \(vehicle.line)")
-                        .font(.body.weight(.semibold))
+                    Text(titleText)
+                        .font(.system(size: 17, weight: .semibold))
+                        .lineLimit(1)
                     if viewModel.isLoadingRoute {
-                        ProgressView()
-                            .controlSize(.mini)
+                        ProgressView().controlSize(.mini)
                     }
                 }
-                if let headsign = vehicle.headsign, !headsign.isEmpty {
-                    Text("\u{2192} \(headsign)")
-                        .font(.subheadline.weight(.medium))
+                TimelineView(.periodic(from: .now, by: 15)) { context in
+                    Text(subtitleText(at: context.date))
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .accessibilityLabel("To \(headsign)")
                 }
-                Text(vehicle.vehicleNumber)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
             }
+            .accessibilityElement(children: .combine)
 
-            Spacer()
+            Spacer(minLength: 8)
 
             // Favourite button
             Button {
@@ -681,11 +644,14 @@ private struct VehicleSheetContent: View {
                 }
             } label: {
                 Image(systemName: isFavourite ? "star.fill" : "star")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(isFavourite ? .yellow : .secondary)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(isFavourite ? .yellow : .primary)
                     .scaleEffect(starScale)
-                    .frame(width: DS.Size.minTapTarget, height: DS.Size.minTapTarget)
+                    .frame(width: 44, height: 44)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .contentShape(Circle())
             }
+            .buttonStyle(.plain)
             .sensoryFeedback(.selection, trigger: isFavourite)
             .accessibilityLabel(isFavourite ? "Remove from Favourites" : "Add to Favourites")
 
@@ -695,14 +661,27 @@ private struct VehicleSheetContent: View {
                     viewModel.deselectVehicle()
                 }
             } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(.gray, Color(.tertiarySystemFill))
-                    .frame(width: DS.Size.minTapTarget, height: DS.Size.minTapTarget)
+                Image(systemName: "xmark")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 44, height: 44)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .contentShape(Circle())
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("Close")
         }
         .padding(.horizontal, DS.Spacing.gutter)
+    }
+
+    /// Destination when known, otherwise the line.
+    private var titleText: String {
+        if let headsign = vehicle.headsign, !headsign.isEmpty { return headsign }
+        return "Line \(vehicle.line)"
+    }
+
+    private func subtitleText(at now: Date) -> String {
+        "\(vehicle.type.label) \u{00B7} vehicle \(vehicle.vehicleNumber) \u{00B7} updated \(relativeUpdated(at: now))"
     }
 
     private func relativeUpdated(at now: Date) -> String {

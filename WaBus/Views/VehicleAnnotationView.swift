@@ -95,3 +95,21 @@ private extension Vehicle {
                 timestamp: .now, tileId: "t", updatedAt: .now, bearing: nil, headsign: nil)
     }
 }
+
+/// Compact line badge (capsule, mode colour, white number) shared by the map marker style and the bottom card.
+struct LineBadge: View {
+    let line: String
+    let type: VehicleType
+
+    var body: some View {
+        Text(line)
+            .font(.system(size: 15, weight: .semibold, design: .rounded))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.horizontal, 12)
+            .frame(minWidth: 40, minHeight: 32)
+            .background(Capsule().fill(type.color))
+            .accessibilityHidden(true)
+    }
+}

@@ -40,6 +40,7 @@ struct MapContentView: View {
                         viewModel.selectStop(stop)
                     }
                 }
+                .zIndex(1)
             }
 
             ForEach(viewModel.vehicleClusters) { cluster in
@@ -49,6 +50,7 @@ struct MapContentView: View {
                             viewModel.zoomToCluster(cluster)
                         }
                 }
+                .zIndex(2)
             }
 
             ForEach(viewModel.singleVehicles, id: \.key) { vehicle in
@@ -62,6 +64,7 @@ struct MapContentView: View {
                         viewModel.selectVehicle(vehicle)
                     }
                 }
+                .zIndex(viewModel.selectedVehicle?.key == vehicle.key ? 4 : 3)
             }
         }
         .mapStyle(.standard(elevation: .realistic))
