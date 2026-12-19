@@ -68,6 +68,7 @@ struct RoutePolyline: Identifiable {
     let color: Color
 }
 
+
 struct VehicleCluster: Identifiable {
     let id: String
     let coordinate: CLLocationCoordinate2D

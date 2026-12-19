@@ -39,6 +39,8 @@ final class MapViewModel {
 
     private(set) var activeRoutePolylines: [RoutePolyline] = []
     private(set) var activeRouteStops: [Stop] = []
+    /// Short curved branches from the route line to each stop that is off the line; computed once per overlay rebuild.
+    private(set) var activeRouteConnectors: [RoutePolyline] = []
     private(set) var activeRouteStopColors: [String: Color] = [:]
 
     // MARK: - Zoom Level
@@ -402,6 +404,7 @@ final class MapViewModel {
         var polylines: [RoutePolyline] = []
         var stops: [Stop] = []
         var stopColors: [String: Color] = [:]
+        var connectors: [RoutePolyline] = []
         var seenStopIds = Set<String>()
 
         // Collect lines to show: selectedLines + selected vehicle's line
@@ -436,6 +439,9 @@ final class MapViewModel {
                         if seenStopIds.insert(stop.id).inserted {
                             stops.append(stop)
                             stopColors[stop.id] = routeColor
+                            if let shapes, let pts = RouteGeometry.connector(to: stop.coordinate, lines: shapes.map(\.coordinates)) {
+                                connectors.append(RoutePolyline(id: "conn-\(stop.id)", coordinates: pts, color: routeColor))
+                            }
                         }
                     }
                 }
@@ -445,6 +451,7 @@ final class MapViewModel {
         activeRoutePolylines = polylines
         activeRouteStops = stops
         activeRouteStopColors = stopColors
+        activeRouteConnectors = connectors
     }
 
     private func vehicleTypeForLine(_ line: String) -> VehicleType? {

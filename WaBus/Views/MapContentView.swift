@@ -9,16 +9,24 @@ struct MapContentView: View {
         Map(position: $viewModel.cameraPosition, scope: mapScope) {
             UserAnnotation()
 
-            // White outline under route lines
+            // Casing under the route lines and the stop connectors
             ForEach(viewModel.activeRoutePolylines) { polyline in
                 MapPolyline(coordinates: polyline.coordinates)
-                    .stroke(.white.opacity(0.8), lineWidth: 6)
+                    .stroke(.white.opacity(0.9), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+            }
+            ForEach(viewModel.activeRouteConnectors) { connector in
+                MapPolyline(coordinates: connector.coordinates)
+                    .stroke(.white.opacity(0.9), style: StrokeStyle(lineWidth: 5.5, lineCap: .round, lineJoin: .round))
             }
 
-            // Colored route lines
+            // Coloured route lines and connectors
             ForEach(viewModel.activeRoutePolylines) { polyline in
                 MapPolyline(coordinates: polyline.coordinates)
-                    .stroke(polyline.color.opacity(0.9), lineWidth: 3)
+                    .stroke(polyline.color, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            }
+            ForEach(viewModel.activeRouteConnectors) { connector in
+                MapPolyline(coordinates: connector.coordinates)
+                    .stroke(connector.color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
             }
 
             ForEach(viewModel.activeRouteStops) { stop in
