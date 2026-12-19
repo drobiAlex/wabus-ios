@@ -9,6 +9,8 @@ enum RouteGeometry {
         let direction: CGPoint
         /// Map points between the query and `point`.
         let distance: Double
+        /// Index of the segment the point lies on.
+        let index: Int
     }
 
     /// Nearest point on `line` (at least two points) to `p`, per segment, clamped to segment ends.
@@ -26,10 +28,19 @@ enum RouteGeometry {
             if best == nil || d < best!.distance {
                 let len = len2.squareRoot()
                 let dir = len > 0 ? CGPoint(x: abx / len, y: aby / len) : CGPoint(x: 1, y: 0)
-                best = Projection(point: q, direction: dir, distance: d)
+                best = Projection(point: q, direction: dir, distance: d, index: i)
             }
         }
         return best
+    }
+
+    /// Distance along `line` (map points) from its start to the point nearest `p`, and how far `p` is from the line.
+    static func alongDistance(of p: MKMapPoint, on line: [MKMapPoint]) -> (along: Double, lateral: Double)? {
+        guard let pr = nearestPoint(to: p, on: line) else { return nil }
+        var along = 0.0
+        for i in 0..<pr.index { along += hypot(line[i + 1].x - line[i].x, line[i + 1].y - line[i].y) }
+        along += hypot(pr.point.x - line[pr.index].x, pr.point.y - line[pr.index].y)
+        return (along, pr.distance)
     }
 
     /// Curved connector from the line to `stop` as a sampled quadratic Bezier, or `nil` when the stop is already on

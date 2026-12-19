@@ -199,7 +199,7 @@ private struct DefaultSheetContent: View {
                         RouteResultRow(viewModel: viewModel, route: route)
                         if route.id != routes.last?.id {
                             Divider()
-                                .padding(.leading, 20 + 48 + 14)
+                                .padding(.leading, DS.Spacing.gutter + 56 + 12)
                         }
                     }
                 }
@@ -901,17 +901,17 @@ private struct StopSheetContent: View {
                         .frame(minHeight: DS.Size.minTapTarget)
                         .contentShape(Rectangle())
                     } else {
-                        Text("UPCOMING ARRIVALS")
-                            .font(.footnote.weight(.semibold))
-                            .tracking(0.8)
+                        Text("Upcoming arrivals")
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.secondary)
                     }
                 }
                 .padding(.horizontal, DS.Spacing.gutter)
 
                 LazyVStack(spacing: 0) {
+                    let live = viewModel.liveMatches(for: shown, stop: stop, now: now)
                     ForEach(shown) { arrival in
-                        arrivalRow(arrival, now: now)
+                        arrivalRow(arrival, now: now, live: live[arrival.id])
                         if arrival.id != shown.last?.id {
                             Divider()
                                 .padding(.leading, 20 + 48 + 14)
@@ -940,55 +940,83 @@ private struct StopSheetContent: View {
 
     // MARK: - Arrival Row
 
-    private func arrivalRow(_ arrival: StopTime, now: Date) -> some View {
-        HStack(spacing: 14) {
-            Text(arrival.line)
-                .font(.headline)
-                .foregroundStyle(viewModel.textColor(forLine: arrival.line))
-                .frame(width: 48, height: 36)
-                .background(viewModel.color(forLine: arrival.line), in: RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
+    @ViewBuilder
+    private func arrivalRow(_ arrival: StopTime, now: Date, live: Vehicle?) -> some View {
+        if let live {
+            Button {
+                viewModel.focusVehicle(live)
+            } label: {
+                arrivalRowContent(arrival, now: now, isLive: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows this vehicle on the map")
+        } else {
+            arrivalRowContent(arrival, now: now, isLive: false)
+        }
+    }
 
-            VStack(alignment: .leading, spacing: 3) {
+    private func arrivalRowContent(_ arrival: StopTime, now: Date, isLive: Bool) -> some View {
+        let type = viewModel.vehicleType(forLine: arrival.line)
+        let minutes = arrival.arrivalDate.map { Int($0.timeIntervalSince(now) / 60) }
+        let showsClock = (minutes ?? 0) > 90
+        return HStack(spacing: 12) {
+            LineBadge(line: arrival.line, type: type)
+                .frame(minWidth: 56)
+
+            VStack(alignment: .leading, spacing: 2) {
                 Text(arrival.headsign)
-                    .font(.body)
-                Text(arrival.displayTime)
-                    .font(.subheadline)
+                    .font(.system(size: 17, weight: .semibold))
+                    .lineLimit(1)
+                if !showsClock {
+                    HStack(spacing: 6) {
+                        if isLive {
+                            Circle().fill(Color.green).frame(width: 7, height: 7)
+                            Text("Live \u{00B7} \(arrival.displayTime)")
+                        } else {
+                            Text(arrival.displayTime)
+                        }
+                    }
+                    .font(.system(size: 13))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
+                } else if isLive {
+                    HStack(spacing: 6) {
+                        Circle().fill(Color.green).frame(width: 7, height: 7)
+                        Text("Live").font(.system(size: 13)).foregroundStyle(.secondary)
+                    }
+                }
             }
 
-            Spacer()
+            Spacer(minLength: 8)
 
-            if let date = arrival.arrivalDate {
-                let totalMinutes = Int(date.timeIntervalSince(now) / 60)
-                if totalMinutes <= 0 {
-                    Text("Now")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.green)
-                } else if totalMinutes <= 15 {
-                    Text("\(totalMinutes) min")
-                        .font(.body.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(VehicleType.busColor)
-                } else if totalMinutes < 60 {
-                    Text("\(totalMinutes) min")
-                        .font(.body.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                } else {
-                    let h = totalMinutes / 60
-                    let m = totalMinutes % 60
-                    Text("\(h)h \(m)m")
-                        .font(.body.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(.tertiary)
+            if let minutes {
+                Group {
+                    if minutes <= 0 {
+                        Text("Now").foregroundStyle(.green)
+                    } else if minutes <= 90 {
+                        Text("\(minutes) min")
+                            .foregroundStyle(minutes <= 15 ? type.color : Color.secondary)
+                    } else {
+                        Text(arrival.displayTime).foregroundStyle(.secondary)
+                    }
                 }
+                .font(.system(size: 17, weight: .semibold))
+                .monospacedDigit()
+                .frame(minWidth: 64, alignment: .trailing)
+            }
+
+            if isLive {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.tertiary)
             }
         }
         .padding(.horizontal, DS.Spacing.gutter)
         .padding(.vertical, 12)
+        .frame(minHeight: DS.Size.minTapTarget)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Line \(arrival.line) to \(arrival.headsign)")
+        .accessibilityLabel("Line \(arrival.line) to \(arrival.headsign)\(isLive ? ", live" : "")")
         .accessibilityValue(arrivalAccessibilityValue(arrival, now: now))
     }
 
@@ -1055,6 +1083,8 @@ private struct StopSheetContent: View {
                 .prefix(30)
             allArrivals = Array(uniqueArrivals)
             loadFailed = false
+            let soonLines = Set(allArrivals.filter { ($0.arrivalDate?.timeIntervalSinceNow ?? .infinity) <= 30 * 60 }.map(\.line))
+            await viewModel.loadLiveContext(lines: soonLines)
         } else if allArrivals.isEmpty {
             loadFailed = true
         }
