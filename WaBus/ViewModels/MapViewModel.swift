@@ -22,6 +22,8 @@ final class MapViewModel {
     var connectionState: ConnectionState = .connecting
     var selectedLines: Set<String> = [] { didSet { recomputeFiltered() } }
     var headings: [String: Double] = [:]
+    /// Heading taken from the route segment for vehicles drawn snapped onto a route shape (wins over `headings`).
+    private(set) var snappedHeadings: [String: Double] = [:]
     let favouritesStore = FavouritesStore()
     var selectedDetent: PresentationDetent = .height(SheetLayout.collapsedHeight)
 
@@ -203,7 +205,7 @@ final class MapViewModel {
         selectedDetent = .height(SheetLayout.collapsedHeight)
         withAnimation(DS.spring) {
             cameraPosition = .region(MKCoordinateRegion(
-                center: vehicle.coordinate,
+                center: selectedVehicle?.coordinate ?? vehicle.coordinate,
                 span: MKCoordinateSpan(latitudeDelta: 0.008, longitudeDelta: 0.008)
             ))
         }
@@ -500,6 +502,7 @@ final class MapViewModel {
         activeRouteStops = stops
         activeRouteStopColors = stopColors
         activeRouteConnectors = connectors
+        recomputeFiltered()  // shapes may have just loaded: re-snap markers
     }
 
     private func vehicleTypeForLine(_ line: String) -> VehicleType? {
@@ -509,14 +512,41 @@ final class MapViewModel {
         return nil
     }
 
+    // MARK: - Route snapping
+
+    /// Route shapes already in memory for a line (nothing is fetched for snapping).
+    private func snapShapes(forLine line: String) -> [[CLLocationCoordinate2D]]? {
+        if line == selectedVehicle?.line, let shapes = selectedVehicleShapes { return shapes.map(\.coordinates) }
+        if let cached = routeShapesCache[line]?.shapes { return cached.map(\.coordinates) }
+        return nil
+    }
+
+    /// Vehicles as drawn: raw GPS positions moved onto the line's route shape (within 60 m) when that shape is loaded.
+    /// Same code path for every update, so markers do not jitter; the route heading replaces the GPS bearing.
+    private func displayVehicles(_ input: [Vehicle]) -> [Vehicle] {
+        var shapesByLine: [String: [[CLLocationCoordinate2D]]?] = [:]
+        var headingsOut: [String: Double] = [:]
+        let out = input.map { v -> Vehicle in
+            if shapesByLine[v.line] == nil { shapesByLine[v.line] = .some(snapShapes(forLine: v.line)) }
+            guard let shapes = shapesByLine[v.line] ?? nil,
+                  let snap = RouteGeometry.snap(v.coordinate, bearing: v.bearing ?? headings[v.key], lines: shapes)
+            else { return v }
+            headingsOut[v.key] = snap.heading
+            return v.moved(to: snap.coordinate)
+        }
+        snappedHeadings = headingsOut
+        return out
+    }
+
     // MARK: - Recompute
 
     private func recomputeFiltered() {
         // When a vehicle is selected, only show that one vehicle
         if let selected = selectedVehicle, let current = vehicles[selected.key] {
-            selectedVehicle = current
+            let shown = displayVehicles([current])
+            selectedVehicle = shown[0]
             filteredVehicles = [current]
-            singleVehicles = [current]
+            singleVehicles = shown
             vehicleClusters = []
             updateCounts()
             return
@@ -574,7 +604,7 @@ final class MapViewModel {
 
     private func clusterVehicles(_ vehicles: [Vehicle]) {
         guard let region = visibleRegion else {
-            singleVehicles = vehicles
+            singleVehicles = displayVehicles(vehicles)
             vehicleClusters = []
             return
         }
@@ -610,7 +640,7 @@ final class MapViewModel {
                 ))
             }
         }
-        singleVehicles = singles
+        singleVehicles = displayVehicles(singles)
         vehicleClusters = clusters
     }
 

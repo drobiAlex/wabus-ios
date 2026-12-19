@@ -22,4 +22,11 @@ struct Vehicle: Codable, Identifiable, Sendable {
     var coordinate: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: lat, longitude: lon)
     }
+
+    /// Copy displayed at another position (route snapping).
+    func moved(to coordinate: CLLocationCoordinate2D) -> Vehicle {
+        Vehicle(key: key, vehicleNumber: vehicleNumber, type: type, line: line, brigade: brigade,
+                lat: coordinate.latitude, lon: coordinate.longitude, timestamp: timestamp, tileId: tileId,
+                updatedAt: updatedAt, bearing: bearing, headsign: headsign)
+    }
 }

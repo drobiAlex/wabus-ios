@@ -83,7 +83,7 @@ struct MapContentView: View {
         Annotation("", coordinate: vehicle.coordinate) {
             VehicleAnnotationView(
                 vehicle: vehicle,
-                heading: viewModel.headings[vehicle.key],
+                heading: viewModel.snappedHeadings[vehicle.key] ?? viewModel.headings[vehicle.key],
                 isSelected: viewModel.selectedVehicle?.key == vehicle.key
             )
             .onTapGesture {

@@ -73,4 +73,40 @@ enum RouteGeometry {
             ).coordinate
         }
     }
+
+    struct Snap {
+        let coordinate: CLLocationCoordinate2D
+        /// Route heading at the snapped point, degrees clockwise from north, in the vehicle's travel direction.
+        let heading: Double
+    }
+
+    /// Snaps a GPS position onto the nearest route polyline within `maxMeters`. With a known `bearing`, shapes whose
+    /// heading at that point is more than 90 degrees off are skipped (opposite direction on the same street); if
+    /// none agree, the nearest one is used with its heading flipped to match the bearing. Returns `nil` when too far.
+    static func snap(
+        _ position: CLLocationCoordinate2D, bearing: Double?, lines: [[CLLocationCoordinate2D]], maxMeters: Double = 60
+    ) -> Snap? {
+        let p = MKMapPoint(position)
+        let perMeter = MKMapPointsPerMeterAtLatitude(position.latitude)
+        var candidates: [(pr: Projection, heading: Double)] = []
+        for line in lines {
+            guard let pr = nearestPoint(to: p, on: line.map { MKMapPoint($0) }), pr.distance / perMeter <= maxMeters else { continue }
+            var h = atan2(Double(pr.direction.x), -Double(pr.direction.y)) * 180 / .pi
+            if h < 0 { h += 360 }
+            candidates.append((pr, h))
+        }
+        guard !candidates.isEmpty else { return nil }
+        func diff(_ a: Double, _ b: Double) -> Double {
+            let d = abs(a - b).truncatingRemainder(dividingBy: 360)
+            return d > 180 ? 360 - d : d
+        }
+        var pool = candidates
+        if let bearing {
+            let agreeing = candidates.filter { diff($0.heading, bearing) <= 90 }
+            if !agreeing.isEmpty { pool = agreeing }
+        }
+        guard var best = pool.min(by: { $0.pr.distance < $1.pr.distance }) else { return nil }
+        if let bearing, diff(best.heading, bearing) > 90 { best.heading = (best.heading + 180).truncatingRemainder(dividingBy: 360) }
+        return Snap(coordinate: best.pr.point.coordinate, heading: best.heading)
+    }
 }
