@@ -342,13 +342,13 @@ private struct DefaultSheetContent: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: type.systemImage)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 17, weight: .semibold))
                 Text("\(count)")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .monospacedDigit()
             }
-            .padding(.horizontal, 14)
-            .frame(height: 36)
+            .padding(.horizontal, 16)
+            .frame(height: 44)
             .background {
                 if isActive {
                     Capsule().fill(type.color)
@@ -374,12 +374,12 @@ private struct DefaultSheetContent: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: fav.type.systemImage)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 17, weight: .semibold))
                 Text(fav.line)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 17, weight: .semibold))
             }
-            .padding(.horizontal, 14)
-            .frame(height: 36)
+            .padding(.horizontal, 16)
+            .frame(height: 44)
             .background {
                 if isSelected {
                     Capsule().fill(fav.type.color)

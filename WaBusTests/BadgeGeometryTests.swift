@@ -3,28 +3,36 @@ import Testing
 @testable import WaBus
 
 struct BadgeGeometryTests {
-    @Test(arguments: [0.0, 45, 90, 135, 180, 225, 270, 315, 20, 70, 110])
-    func boundaryPointLiesOnCapsuleOutline(bearing: Double) {
-        for (w, h) in [(44.0, 26.0), (35.0, 26.0), (26.0, 26.0)] {
-            let (p, d) = BadgeGeometry.boundaryPoint(bearing: bearing, width: w, height: h)
-            #expect(abs(BadgeGeometry.capsuleDistance(p, width: w, height: h)) < 0.001)
-            // The point lies on the ray from the centre along the bearing.
-            #expect(abs(p.x * d.y - p.y * d.x) < 0.001)
+    private let r: CGFloat = 17
+    private var d: CGFloat { r * BadgeGeometry.tipFactor }
+
+    @Test(arguments: [0.0, 45, 90, 135, 180, 225, 270, 315, 20, 200])
+    func tangentPointsAreTangent(bearing: Double) {
+        let (tip, t1, t2) = BadgeGeometry.tangentPoints(bearing: bearing, radius: r, tipDistance: d)
+        for t in [t1, t2] {
+            #expect(abs(hypot(t.x, t.y) - r) < 0.001)                       // on the circle
+            #expect(abs((tip.x - t.x) * t.x + (tip.y - t.y) * t.y) < 0.001) // tip-tangent is perpendicular to the radius
         }
+        #expect(abs(hypot(tip.x, tip.y) - d) < 0.001)
     }
 
-    @Test func cardinalPoints() {
-        let n = BadgeGeometry.boundaryPoint(bearing: 0, width: 44, height: 26).point
-        #expect(abs(n.x) < 0.001 && abs(n.y + 13) < 0.001)
-        let e = BadgeGeometry.boundaryPoint(bearing: 90, width: 44, height: 26).point
-        #expect(abs(e.x - 22) < 0.001 && abs(e.y) < 0.001)
-        let s = BadgeGeometry.boundaryPoint(bearing: 180, width: 44, height: 26).point
-        #expect(abs(s.y - 13) < 0.001)
+    @Test func tipFollowsBearing() {
+        let n = BadgeGeometry.tangentPoints(bearing: 0, radius: r, tipDistance: d).tip
+        #expect(abs(n.x) < 0.001 && abs(n.y + d) < 0.001)
+        let e = BadgeGeometry.tangentPoints(bearing: 90, radius: r, tipDistance: d).tip
+        #expect(abs(e.x - d) < 0.001 && abs(e.y) < 0.001)
     }
 
-    @Test func arrowBaseOverlapsOutlineApexOutside() {
-        let pts = BadgeGeometry.arrowPoints(bearing: 135, width: 44, height: 26)
-        #expect(BadgeGeometry.capsuleDistance(pts[0], width: 44, height: 26) > 8)
-        #expect(BadgeGeometry.capsuleDistance(pts[1], width: 44, height: 26) < 1)
+    @Test func symmetricAboutAxis() {
+        let (_, a, b) = BadgeGeometry.tangentPoints(bearing: 0, radius: r, tipDistance: d)
+        #expect(abs(a.y - b.y) < 0.001 && abs(a.x + b.x) < 0.001)
+        #expect(a.y < 0)  // both tangent points are on the tip side
+    }
+
+    @Test func pathStaysWithinTipDistance() {
+        let box = BadgeGeometry.path(center: .zero, bearing: 45).boundingRect
+        #expect(box.maxX <= d + 0.01 && box.minX >= -r - 0.01)
+        let circle = BadgeGeometry.path(center: .zero, bearing: nil).boundingRect
+        #expect(abs(circle.width - 2 * r) < 0.001)
     }
 }

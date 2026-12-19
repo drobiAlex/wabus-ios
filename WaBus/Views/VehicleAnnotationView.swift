@@ -1,63 +1,43 @@
 import SwiftUI
 
-/// Compact map badge: the line number inside a capsule, with a separate arrowhead just outside the capsule
-/// outline pointing along the vehicle's bearing (no arrow when the bearing is unknown).
-/// Drawn in one `Canvas` (white outline, then fill) so many markers stay cheap.
+/// Map marker: a circle with the line number and, when the bearing is known, a pointer formed by the tangents to a
+/// tip in the heading direction (one closed drop-shaped path, one white outline). Anchored at the circle centre.
 struct VehicleAnnotationView: View {
     let vehicle: Vehicle
     var heading: Double?
     var isSelected: Bool = false
 
-    private static let badgeHeight: CGFloat = 26
-    private static let margin: CGFloat = 8
-    private static let reach = BadgeGeometry.arrowLength - BadgeGeometry.arrowOverlap
+    private static let side: CGFloat = 80
 
-    /// One digit is a circle; each further digit widens the capsule.
-    private var badgeWidth: CGFloat {
-        let digits = max(1, vehicle.line.count)
-        return Self.badgeHeight + CGFloat(digits - 1) * 9
+    private var fontSize: CGFloat {
+        switch vehicle.line.count {
+        case ...2: 15
+        case 3: 13
+        default: 11
+        }
     }
 
     var body: some View {
-        let outline: CGFloat = isSelected ? 3.5 : 2
-        let width = badgeWidth
+        let outline: CGFloat = isSelected ? 3 : 2
         let fill = vehicle.type.color
         let bearing = heading
         ZStack {
             Canvas { ctx, size in
-                let c = CGPoint(x: size.width / 2, y: size.height / 2)
-                let capsule = Path(
-                    roundedRect: CGRect(x: c.x - width / 2, y: c.y - Self.badgeHeight / 2, width: width, height: Self.badgeHeight),
-                    cornerRadius: Self.badgeHeight / 2, style: .continuous
-                )
-                var arrow = Path()
-                if let bearing {
-                    let pts = BadgeGeometry.arrowPoints(bearing: bearing, width: width, height: Self.badgeHeight)
-                        .map { CGPoint(x: c.x + $0.x, y: c.y + $0.y) }
-                    arrow.move(to: pts[0]); arrow.addLine(to: pts[1]); arrow.addLine(to: pts[2]); arrow.closeSubpath()
-                }
-                // White outline around badge and arrow, then the fill (the arrow's tip is rounded by the stroke join).
-                ctx.stroke(capsule, with: .color(.white), style: StrokeStyle(lineWidth: outline * 2, lineJoin: .round))
-                ctx.stroke(arrow, with: .color(.white), style: StrokeStyle(lineWidth: outline * 2 + 3, lineJoin: .round))
-                ctx.fill(capsule, with: .color(fill))
-                ctx.fill(arrow, with: .color(fill))
-                ctx.stroke(arrow, with: .color(fill), style: StrokeStyle(lineWidth: 3, lineJoin: .round))
+                let shape = BadgeGeometry.path(center: CGPoint(x: size.width / 2, y: size.height / 2), bearing: bearing)
+                ctx.fill(shape, with: .color(fill))
+                ctx.stroke(shape, with: .color(.white), style: StrokeStyle(lineWidth: outline, lineJoin: .round))
             }
             Text(vehicle.line)
-                .font(.system(size: vehicle.line.count > 3 ? 11 : 13, weight: .semibold, design: .rounded))
+                .font(.system(size: fontSize, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(width: width - 4)
+                .minimumScaleFactor(0.6)
+                .frame(width: 2 * BadgeGeometry.radius - 6)
         }
-        .frame(
-            width: width + 2 * (Self.margin + Self.reach),
-            height: Self.badgeHeight + 2 * (Self.margin + Self.reach)
-        )
-        .scaleEffect(isSelected ? 1.18 : 1.0)
+        .frame(width: Self.side, height: Self.side)
+        .scaleEffect(isSelected ? 1.2 : 1.0)
         .animation(DS.spring, value: isSelected)
-        .frame(minWidth: DS.Size.minTapTarget, minHeight: DS.Size.minTapTarget)
-        .contentShape(Rectangle())
+        .contentShape(Circle().inset(by: (Self.side - DS.Size.minTapTarget) / 2))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityDescription)
         .accessibilityHint(isSelected ? "Selected. Double tap for details." : "Double tap to select.")
@@ -71,15 +51,17 @@ struct VehicleAnnotationView: View {
     }
 }
 
-#Preview("Bearings x digits") {
+#Preview("Bearings x labels") {
     let bearings: [Double] = [0, 45, 90, 135, 180, 225, 270, 315]
-    let lines = ["8", "28", "162"]
+    let lines = ["8", "28", "162", "N14"]
     ScrollView {
         VStack(spacing: 0) {
             ForEach(lines, id: \.self) { line in
                 HStack(spacing: 0) {
                     ForEach(bearings, id: \.self) { b in
                         VehicleAnnotationView(vehicle: .preview(line: line, type: line == "28" ? .tram : .bus), heading: b)
+                            .scaleEffect(0.5)
+                            .frame(width: 40, height: 40)
                     }
                 }
             }

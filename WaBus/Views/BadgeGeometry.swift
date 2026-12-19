@@ -1,51 +1,61 @@
-import CoreGraphics
-import Foundation
+import SwiftUI
 
-/// Geometry of the vehicle badge: a capsule (a circle when `width == height`) with a heading arrow outside it.
+/// Geometry of the vehicle marker: a circle plus, when the heading is known, a pointer made of the two tangent
+/// lines from the circle to a tip in the bearing direction. One closed path (a map-pin / drop silhouette).
 enum BadgeGeometry {
-    /// Offset from the capsule centre to its outline along `bearing` (degrees clockwise from north),
-    /// plus the unit direction vector of that bearing (screen coordinates, y down).
-    static func boundaryPoint(bearing: Double, width: CGFloat, height: CGFloat) -> (point: CGPoint, direction: CGPoint) {
+    static let radius: CGFloat = 17
+    /// Tip distance from the centre as a multiple of the radius.
+    static let tipFactor: CGFloat = 1.55
+    static let tipRounding: CGFloat = 2
+
+    /// Unit vector of `bearing` (degrees clockwise from north) in screen coordinates (y down).
+    static func direction(bearing: Double) -> CGPoint {
         let rad = bearing * .pi / 180
-        let dx = CGFloat(sin(rad)), dy = CGFloat(-cos(rad))
-        let r = height / 2
-        let half = max(0, (width - height) / 2)  // half length of the straight part
-        // Hit the straight top/bottom edges first.
-        var t: CGFloat = .greatestFiniteMagnitude
-        if abs(dy) > 0.000_001 { t = r / abs(dy) }
-        if abs(dx) * t > half {
-            // Otherwise it leaves through an end cap: circle of radius r centred at (±half, 0).
-            let ex = dx >= 0 ? half : -half
-            let b = dx * ex
-            let disc = max(0, b * b - (ex * ex - r * r))
-            t = b + disc.squareRoot()
+        return CGPoint(x: CGFloat(sin(rad)), y: CGFloat(-cos(rad)))
+    }
+
+    /// Tip and the two tangent points, relative to the circle centre. Tangent points sit at +-acos(r/d)
+    /// from the bearing axis, so the shape is symmetric about the axis.
+    static func tangentPoints(bearing: Double, radius r: CGFloat, tipDistance d: CGFloat)
+        -> (tip: CGPoint, first: CGPoint, second: CGPoint) {
+        let u = direction(bearing: bearing)
+        let phi = atan2(u.y, u.x)
+        let alpha = acos(r / d)
+        let t1 = CGPoint(x: r * cos(phi + alpha), y: r * sin(phi + alpha))
+        let t2 = CGPoint(x: r * cos(phi - alpha), y: r * sin(phi - alpha))
+        return (CGPoint(x: u.x * d, y: u.y * d), t1, t2)
+    }
+
+    /// Closed marker outline centred on `center`: a plain circle without a bearing, otherwise the drop shape
+    /// with a slightly rounded tip.
+    static func path(center: CGPoint, bearing: Double?, radius r: CGFloat = radius) -> Path {
+        guard let bearing else { return Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r)) }
+        let d = r * tipFactor
+        let (tip, t1, t2) = tangentPoints(bearing: bearing, radius: r, tipDistance: d)
+        let u = direction(bearing: bearing)
+        let phi = atan2(u.y, u.x)
+        let alpha = acos(r / d)
+
+        func at(_ p: CGPoint) -> CGPoint { CGPoint(x: center.x + p.x, y: center.y + p.y) }
+        var path = Path()
+        // Long way round the circle from the first tangent point to the second.
+        let start = phi + alpha, end = phi + 2 * .pi - alpha
+        let steps = 48
+        for i in 0...steps {
+            let a = start + (end - start) * CGFloat(i) / CGFloat(steps)
+            let p = CGPoint(x: center.x + r * cos(a), y: center.y + r * sin(a))
+            if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
         }
-        return (CGPoint(x: dx * t, y: dy * t), CGPoint(x: dx, y: dy))
-    }
-
-    /// Distance from the capsule outline (centre-origin point) to the outline measure, for tests.
-    static func capsuleDistance(_ p: CGPoint, width: CGFloat, height: CGFloat) -> CGFloat {
-        let r = height / 2
-        let half = max(0, (width - height) / 2)
-        let cx = min(max(p.x, -half), half)
-        return hypot(p.x - cx, p.y) - r
-    }
-
-    static let arrowLength: CGFloat = 12
-    static let arrowBase: CGFloat = 12
-    static let arrowOverlap: CGFloat = 2
-
-    /// Triangle with its base `arrowOverlap` inside the outline and its apex `arrowLength - arrowOverlap` outside.
-    static func arrowPoints(bearing: Double, width: CGFloat, height: CGFloat) -> [CGPoint] {
-        let (p, d) = boundaryPoint(bearing: bearing, width: width, height: height)
-        let base = CGPoint(x: p.x - d.x * arrowOverlap, y: p.y - d.y * arrowOverlap)
-        let apex = CGPoint(x: base.x + d.x * arrowLength, y: base.y + d.y * arrowLength)
-        let n = CGPoint(x: -d.y, y: d.x)
-        let h = arrowBase / 2
-        return [
-            apex,
-            CGPoint(x: base.x + n.x * h, y: base.y + n.y * h),
-            CGPoint(x: base.x - n.x * h, y: base.y - n.y * h),
-        ]
+        // Tangent line to the tip, rounded by a small quad curve at the tip.
+        func toward(_ from: CGPoint, _ to: CGPoint, _ k: CGFloat) -> CGPoint {
+            let dx = to.x - from.x, dy = to.y - from.y
+            let len = max(hypot(dx, dy), 0.0001)
+            return CGPoint(x: from.x + dx / len * k, y: from.y + dy / len * k)
+        }
+        let k = tipRounding * 1.5
+        path.addLine(to: toward(at(t2), at(tip), hypot(tip.x - t2.x, tip.y - t2.y) - k))
+        path.addQuadCurve(to: toward(at(t1), at(tip), hypot(tip.x - t1.x, tip.y - t1.y) - k), control: at(tip))
+        path.closeSubpath()
+        return path
     }
 }
